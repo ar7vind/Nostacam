@@ -1,0 +1,8 @@
+{
+  "appId": "com.vintagecam.app",
+  "appName": "Nostacam",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

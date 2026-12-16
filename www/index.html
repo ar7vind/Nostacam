@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#141110" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Nostacam" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+<link rel="icon" href="icon-192.png" />
+<link rel="stylesheet" href="styles.css" />
+<title>Nostacam</title>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand"><span class="dot"></span><span class="brand-name">NOSTACAM</span></div>
+      <div class="top-actions">
+        <button id="flipBtn" class="icon-btn" title="Switch camera" aria-label="Switch camera">⇄</button>
+        <button id="flashBtn" class="icon-btn flash-btn" title="Flash" aria-label="Flash" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M13 2 4.5 13.5H11l-1 8.5 9-12h-6.5L13 2Z" /></svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.4 4.9v-3l-2.2-.5a6.6 6.6 0 0 0-.7-1.6l1.2-1.9-2.1-2.1-1.9 1.2a6.6 6.6 0 0 0-1.6-.7L12.6 2.6h-3l-.5 2.2a6.6 6.6 0 0 0-1.6.7L5.6 4.3 3.5 6.4l1.2 1.9a6.6 6.6 0 0 0-.7 1.6l-2.2.5v3l2.2.5c.2.6.4 1.1.7 1.6l-1.2 1.9 2.1 2.1 1.9-1.2c.5.3 1 .5 1.6.7l.5 2.2h3l.5-2.2c.6-.2 1.1-.4 1.6-.7l1.9 1.2 2.1-2.1-1.2-1.9c.3-.5.5-1 .7-1.6l2.2-.5Z" transform="translate(1.2 0)"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <video id="videoSoft" class="camera" playsinline autoplay muted></video>
+      <video id="video" class="camera" playsinline autoplay muted></video>
+      <div class="fx" id="fxLeak"></div>
+      <div class="fx" id="fxGrain"></div>
+      <div class="fx" id="fxVignette"></div>
+
+      <div class="rec" id="recBadge" hidden>
+        <span class="rec-dot"></span><span id="recTime">0:00</span><span class="rec-stop">tap to stop</span>
+      </div>
+
+      <div class="stamp" id="stampPreview">DEC 09 2026</div>
+      <div class="flash" id="flash"></div>
+
+      <!-- Only used for a camera error now. The camera starts by itself. -->
+      <div class="overlay" id="overlay" hidden>
+        <div class="overlay-card"></div>
+      </div>
+    </main>
+
+    <div class="zoombar" id="zoomWrap" hidden>
+      <div class="zoom-top">
+        <span class="zoom-val" id="zoomVal">1.0×</span>
+        <span class="zoom-mix" id="zoomMix"></span>
+      </div>
+      <input id="zoomSlider" class="zoom-range" type="range" min="1" max="10" step="0.1" value="1" aria-label="Zoom" />
+      <input id="softSlider" class="zoom-range" type="range" min="0" max="2" step="0.01" value="1" aria-label="Soft focus" />
+      <div class="zoom-top soft-top">
+        <span class="zoom-val" id="softVal">1.0×</span>
+        <span class="zoom-mix" id="softMix">soft focus</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="left-group">
+        <button id="galleryBtn" class="thumb-btn" aria-label="Open saved photos">
+          <span class="thumb-empty">▣</span>
+        </button>
+        <button id="editorBtn" class="pill-btn editor-btn" type="button" title="Photo editor" aria-label="Open the photo editor">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25Zm17.71-10.21a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z" /></svg>
+          <span>Editor</span>
+        </button>
+      </div>
+      <button id="shutter" class="shutter" aria-label="Tap for a photo, hold for a video, tap again to stop">
+        <span class="shutter-in"></span>
+      </button>
+      <div class="filter-group">
+        <button id="filtersBtn" class="filter-btn" aria-label="Open filters">
+          <span class="swatch" id="filterSwatch"></span>
+          <span class="filter-word">FILTERS</span>
+        </button>
+        <button id="addFilterBtn" class="add-filter-btn" aria-label="Make a custom filter">+</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <!-- all filters in one tab -->
+  <section class="sheet" id="filterSheet" hidden aria-label="Filters">
+    <header class="sheet-head">
+      <h2>Filters</h2>
+      <button class="icon-btn" id="closeFilters" aria-label="Close filters">✕</button>
+    </header>
+    <div class="filter-grid" id="filterGrid"></div>
+    <div class="sheet-foot" id="filterTools" hidden>
+      <button class="ghost-btn" id="editCustom">Edit</button>
+      <button class="danger-btn" id="deleteCustom">Delete</button>
+    </div>
+  </section>
+
+  <!-- custom filter maker -->
+  <section class="sheet sheet-tall" id="maker" hidden aria-label="Custom filter">
+    <header class="sheet-head">
+      <h2>Custom filter</h2>
+      <button class="icon-btn" id="closeMaker" aria-label="Close custom filter">✕</button>
+    </header>
+    <div class="maker-body">
+      <div class="maker-preview" id="makerPreview"></div>
+      <label class="name-row">
+        <span>Name</span>
+        <input id="customName" maxlength="20" placeholder="My look" autocomplete="off" />
+      </label>
+      <div class="sliders" id="makerSliders"></div>
+    </div>
+    <div class="sheet-foot">
+      <button class="ghost-btn" id="resetMaker">Reset</button>
+      <button class="primary-btn" id="saveMaker">Save filter</button>
+    </div>
+  </section>
+
+  <!-- settings -->
+  <section class="sheet" id="settings" hidden aria-label="Settings">
+    <header class="sheet-head">
+      <h2>Settings</h2>
+      <button class="icon-btn" id="closeSettings" aria-label="Close settings">✕</button>
+    </header>
+    <div class="rows">
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">Save to gallery right away</div>
+          <div class="row-sub" id="autoSaveSub">Every photo and video goes straight to your gallery.</div>
+        </div>
+        <button class="switch" id="autoSaveToggle" role="switch" aria-checked="false" aria-label="Save to gallery right away"><span></span></button>
+      </div>
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">Microphone</div>
+          <div class="row-sub" id="micState">Videos get sound when the microphone is on.</div>
+        </div>
+        <button class="pill-btn" id="micBtn" type="button">Allow</button>
+      </div>
+      <div class="set-section" id="dateSection">
+        <div class="set-section-head">
+          <span class="set-section-title">Date and time</span>
+          <span class="set-section-sub">Stamp on photos and in the editor.</span>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Date stamp</div>
+            <div class="row-sub">Print the date on the photo.</div>
+          </div>
+          <button class="switch on" id="stampToggle" role="switch" aria-checked="true" aria-label="Date stamp"><span></span></button>
+        </div>
+        <div class="row row-stack">
+          <div class="row-text">
+            <div class="row-title">Format</div>
+            <div class="row-sub">dddd THURSDAY, ddd THU, YYYY 2026, YY 26, MMM DEC, MM 12, DD 09, D 9, HH 14, hh 02, mm 05, ss 37, A PM. Now: <span id="dateFmtEg">DEC 09 2026</span></div>
+          </div>
+          <div class="chips" id="datePresetChips"></div>
+          <input class="text-input" id="dateFmt" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="MMM DD YYYY" aria-label="Date and time format" />
+          <input class="text-input" id="dateFmt2" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Second line, for example dddd HH:mm" aria-label="Second line of the stamp" />
+        </div>
+        <div class="row row-stack">
+          <div class="row-text">
+            <div class="row-title">Save custom format</div>
+            <div class="row-sub">Keep this format and pick it again later. The editor shows it too.</div>
+          </div>
+          <div class="fmt-save">
+            <input class="text-input" id="dateFmtName" type="text" maxlength="20" autocomplete="off" placeholder="Format name" aria-label="Format name" />
+            <button class="pill-btn" id="saveDateFmtBtn" type="button">Save format</button>
+          </div>
+          <div class="chips" id="savedFmtChips"></div>
+        </div>
+        <div class="row row-stack">
+          <div class="row-text">
+            <div class="row-title">Date look</div>
+            <div class="row-sub">Pick the font, the colour and the corner.</div>
+          </div>
+          <div class="stamp-sample" id="stampSample">DEC 09 2026</div>
+          <div class="chips" id="stampFontChips"></div>
+          <div class="chips" id="stampColorChips"></div>
+          <div class="chips" id="stampPosChips"></div>
+          <label class="color-row">
+            <span>Your own colour</span>
+            <input type="color" id="stampColor" value="#ffa03c" aria-label="Date colour" />
+          </label>
+          <label class="color-row size-row">
+            <span>Size</span>
+            <span id="stampScaleVal">1.0×</span>
+          </label>
+          <input id="stampScale" class="zoom-range" type="range" min="0.6" max="2.4" step="0.1" value="1" aria-label="Date size" />
+        </div>
+      </div>
+      <div class="set-section glass-section" id="glassSection">
+        <div class="set-section-head">
+          <span class="set-section-title">High graphic UI</span>
+          <span class="set-section-sub">Floaty glass panels, glow and smooth motion. This UI may cause lag on some phones.</span>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Glass look</div>
+            <div class="row-sub">Turn the glass panels, glow and soft depth on or off.</div>
+          </div>
+          <button class="switch" id="glassToggle" role="switch" aria-checked="false" aria-label="High graphic UI"><span></span></button>
+        </div>
+        <button class="glass-custom-btn" id="glassCustomBtn" type="button" aria-expanded="false" aria-controls="glassCustom">
+          <span>Customize the look</span><span class="glass-custom-arrow" aria-hidden="true">⌄</span>
+        </button>
+        <div class="glass-custom" id="glassCustom" hidden>
+          <div class="glass-opt">
+            <div class="glass-opt-head"><span class="row-title">Transparency</span><span class="glass-val" id="glassClearVal">30%</span></div>
+            <div class="row-sub">From solid at 0% to almost clear at 100%.</div>
+            <input id="glassClear" class="zoom-range" type="range" min="0" max="100" step="1" value="30" aria-label="Transparency" />
+          </div>
+          <div class="glass-opt">
+            <div class="glass-opt-head"><span class="row-title">Fluidity</span><span class="glass-val" id="glassFluidVal">55%</span></div>
+            <div class="row-sub">More means faster, springier motion and a bigger float.</div>
+            <input id="glassFluid" class="zoom-range" type="range" min="0" max="100" step="1" value="55" aria-label="Fluidity" />
+          </div>
+          <div class="glass-opt">
+            <div class="glass-opt-head"><span class="row-title">Shadow depth</span><span class="glass-val" id="glassShadowVal">55%</span></div>
+            <div class="row-sub">More makes the panels lift further off the screen.</div>
+            <input id="glassShadow" class="zoom-range" type="range" min="0" max="100" step="1" value="55" aria-label="Shadow depth" />
+          </div>
+          <div class="glass-opt">
+            <div class="glass-opt-head"><span class="row-title">Edge shine</span><span class="glass-val" id="glassShineVal">55%</span></div>
+            <div class="row-sub">More makes the bright glass rim stronger.</div>
+            <input id="glassShine" class="zoom-range" type="range" min="0" max="100" step="1" value="55" aria-label="Edge shine" />
+          </div>
+          <div class="glass-opt">
+            <span class="row-title">Glow</span>
+            <div class="chips" id="glassGlowChips">
+              <button class="chip" type="button" data-val="soft">Soft</button>
+              <button class="chip" type="button" data-val="medium">Medium</button>
+              <button class="chip" type="button" data-val="bright">Bright</button>
+              <button class="chip" type="button" data-val="intense">Intense</button>
+            </div>
+          </div>
+          <div class="glass-opt">
+            <span class="row-title">Accent colour</span>
+            <div class="chips" id="glassAccentChips">
+              <button class="chip" type="button" data-val="amber">Amber</button>
+              <button class="chip" type="button" data-val="gold">Gold</button>
+              <button class="chip" type="button" data-val="rose">Rose</button>
+              <button class="chip" type="button" data-val="ice">Ice</button>
+            </div>
+          </div>
+          <div class="glass-opt">
+            <span class="row-title">Panel tint</span>
+            <div class="chips" id="glassTintChips">
+              <button class="chip" type="button" data-val="warm">Warm</button>
+              <button class="chip" type="button" data-val="neutral">Neutral</button>
+              <button class="chip" type="button" data-val="cool">Cool</button>
+              <button class="chip" type="button" data-val="rose">Rose</button>
+            </div>
+          </div>
+          <div class="glass-opt">
+            <span class="row-title">Blur strength</span>
+            <div class="chips" id="glassBlurChips">
+              <button class="chip" type="button" data-val="light">Light</button>
+              <button class="chip" type="button" data-val="medium">Medium</button>
+              <button class="chip" type="button" data-val="strong">Strong</button>
+              <button class="chip" type="button" data-val="extreme">Extreme</button>
+            </div>
+          </div>
+          <div class="row glass-float-row">
+            <div class="row-text">
+              <div class="row-title">Floating panels</div>
+              <div class="row-sub">Panels drift slowly up and down.</div>
+            </div>
+            <button class="switch on" id="glassFloatToggle" role="switch" aria-checked="true" aria-label="Floating panels"><span></span></button>
+          </div>
+          <button class="glass-reset-btn" id="glassResetBtn" type="button">Reset to defaults</button>
+        </div>
+      </div>
+      <div class="row row-stack">
+        <div class="row-text">
+          <div class="row-title">Photo size</div>
+          <div class="row-sub" id="photoSizeSub">Start the camera to see its sizes.</div>
+        </div>
+        <div class="chips" id="photoSizeChips"></div>
+      </div>
+      <div class="row row-stack">
+        <div class="row-text">
+          <div class="row-title">Video size</div>
+          <div class="row-sub" id="videoSizeSub">Records at 720p.</div>
+        </div>
+        <div class="chips" id="videoSizeChips"></div>
+      </div>
+      <div class="row row-stack">
+        <div class="row-text">
+          <div class="row-title">Video frames per second</div>
+          <div class="row-sub">Higher is smoother and makes a bigger file.</div>
+        </div>
+        <div class="chips" id="videoFpsChips"></div>
+      </div>
+      <div class="row row-stack" id="apkRow">
+        <div class="row-text">
+          <div class="row-title">Android app</div>
+          <div class="row-sub">Download the APK for your phone.</div>
+        </div>
+        <a class="primary-btn" id="apkLink" href="download/vintage-cam.apk" download="nostacam.apk">Download APK</a>
+      </div>
+      <p class="fine" id="capNote">Start the camera to see its sizes.</p>
+    </div>
+          <p class="fine version">Nostacam 1.8.8</p>
+  </section>
+
+  <div class="modal" id="galleryModal" hidden>
+    <header class="modal-head">
+      <h2>Saved</h2>
+      <div class="head-tools">
+        <button class="pill-btn" id="selectAllBtn" type="button" hidden>Select all</button>
+        <button class="pill-btn" id="selectBtn" type="button" aria-pressed="false">Select</button>
+        <button class="pill-btn" id="importBtn" type="button">From phone</button>
+        <button class="icon-btn" id="closeGallery" aria-label="Close saved files">✕</button>
+      </div>
+    </header>
+    <p class="empty" id="emptyNote">Nothing saved yet.</p>
+    <p class="fine gallery-hint" id="galleryHint">Tap to open. Hold to select. Use Select to pick more.</p>
+    <div class="grid" id="grid"></div>
+    <div class="sel-bar" id="selBar" hidden>
+      <span class="sel-count" id="selCount">Pick items</span>
+      <button class="pill-btn" id="selEditBtn" type="button" disabled>Edit</button>
+      <button class="pill-btn danger-btn" id="selDeleteBtn" type="button" disabled>Delete</button>
+      <button class="pill-btn" id="selCancelBtn" type="button">Cancel</button>
+    </div>
+
+    <div class="detail" id="detail" hidden>
+      <button class="detail-edit" id="detailEditBtn" type="button" aria-label="Edit in editor">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l3 3"/></svg>
+      </button>
+      <div class="detail-media" id="detailMedia"></div>
+      <p class="fine detail-hint">Pinch to zoom. Drag to move. Swipe for the next picture.</p>
+      <div class="detail-nav">
+        <button class="nav-btn" id="prevBtn" aria-label="Previous picture">‹</button>
+        <span class="detail-count" id="detailCount">1 / 1</span>
+        <button class="nav-btn" id="nextBtn" aria-label="Next picture">›</button>
+      </div>
+      <div class="detail-actions">
+        <button class="ghost-btn" id="backBtn">Back</button>
+        <a class="primary-btn" id="saveBtn" download="nostacam.jpg">Save</a>
+        <button class="danger-btn" id="deleteBtn">Delete</button>
+      </div>
+      <p class="fine save-hint" id="saveHint">Save opens the share sheet. Pick Photos or Gallery there to keep the file on your phone.</p>
+    </div>
+  </div>
+
+  <input type="file" id="importInput" accept="image/*" multiple hidden />
+
+  <!-- photo editor: filters for a photo from the phone gallery -->
+  <section class="editor" id="editor" hidden aria-label="Photo editor">
+    <header class="modal-head">
+      <button class="ghost-btn" id="closeEditor" type="button">Back</button>
+      <h2>Editor</h2>
+      <div class="head-tools">
+        <button class="pill-btn" id="editorPickBtn" type="button" aria-label="Choose another photo">Change</button>
+        <button class="primary-btn" id="saveEditor" type="button">Save</button>
+      </div>
+    </header>
+    <div class="editor-stage" id="editorPreview">
+      <img id="editorImg" alt="Photo to edit" />
+      <video id="editorVideo" playsinline controls hidden aria-label="Video to edit"></video>
+      <div class="fx" id="editorLeak"></div>
+      <div class="fx" id="editorVignette"></div>
+      <div class="fx" id="editorGrain"></div>
+      <div class="ed-stamp" id="editorStamp" hidden></div>
+    </div>
+    <div class="ed-panel-wrap">
+      <div class="ed-tabs" role="tablist">
+        <button class="ed-tab active" id="edTabLook" type="button" role="tab" aria-selected="true">Look</button>
+        <button class="ed-tab" id="edTabDate" type="button" role="tab" aria-selected="false">Date &amp; time</button>
+      </div>
+      <div class="ed-panel" id="edLookPanel" role="tabpanel">
+        <div class="editor-tools" id="editorSliders"></div>
+      </div>
+      <div class="ed-panel" id="edDatePanel" role="tabpanel" hidden>
+        <div class="ed-stamp-row">
+          <span class="ed-stamp-title">Add date and time</span>
+          <button class="switch" id="edStampToggle" role="switch" aria-checked="false" aria-label="Add date and time to this photo"><span></span></button>
+        </div>
+        <div class="ed-group">
+          <span class="ed-group-label">Format</span>
+          <div class="chips" id="edDateChips"></div>
+          <div class="chips" id="edSavedChips"></div>
+        </div>
+        <div class="ed-group">
+          <span class="ed-group-label">Your own format</span>
+          <input class="text-input" id="edDateFmt" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="MMM DD YYYY" aria-label="Date format" />
+          <input class="text-input" id="edDateFmt2" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Second line, for example HH:mm" aria-label="Second line of the stamp" />
+        </div>
+        <div class="ed-group">
+          <span class="ed-group-label">Font</span>
+          <div class="chips" id="edStampFontChips"></div>
+        </div>
+        <div class="ed-group">
+          <span class="ed-group-label">Colour</span>
+          <div class="chips" id="edStampColorChips"></div>
+          <label class="color-row">
+            <span>Your own colour</span>
+            <input type="color" id="edStampColor" value="#ffa03c" aria-label="Date colour" />
+          </label>
+        </div>
+        <div class="ed-group">
+          <span class="ed-group-label">Position</span>
+          <div class="chips" id="edStampPosChips"></div>
+        </div>
+        <div class="ed-group">
+          <label class="color-row size-row">
+            <span>Size</span>
+            <span id="edStampScaleVal">1.0×</span>
+          </label>
+          <input id="edStampScale" class="zoom-range" type="range" min="0.6" max="2.4" step="0.1" value="1" aria-label="Date size" />
+        </div>
+      </div>
+    </div>
+    <p class="fine editor-hint" id="editorHint">Pick a filter, change any slider, and add a date if you want. Save adds a new photo to your gallery.</p>
+    <div class="editor-strip" id="editorFilters"></div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

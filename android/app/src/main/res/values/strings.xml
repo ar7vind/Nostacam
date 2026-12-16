@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nostacam</string>
+    <string name="title_activity_main">Nostacam</string>
+    <string name="package_name">com.vintagecam.app</string>
+    <string name="custom_url_scheme">com.vintagecam.app</string>
+</resources>
