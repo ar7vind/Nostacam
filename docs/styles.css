@@ -319,6 +319,27 @@ body.stamp-tl .stamp { left: 14px; top: 12px; }
   body.device-landscape.stamp-tr .stamp { right: 18px; bottom: 14px; left: auto; top: auto; }
 }
 
+.sig-preview {
+  position: absolute;
+  z-index: 4;
+  width: min(38%, 150px);
+  aspect-ratio: 5 / 2;
+  pointer-events: none;
+  user-select: none;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.28));
+}
+.sig-preview[hidden] { display: none; }
+body.sig-tl .sig-preview { left: 14px; top: calc(12px + var(--sig-shift, 0px)); }
+body.sig-tr .sig-preview { right: 14px; top: calc(12px + var(--sig-shift, 0px)); }
+body.sig-bl .sig-preview { left: 14px; bottom: calc(12px + var(--sig-shift, 0px)); }
+body.sig-br .sig-preview { right: 14px; bottom: calc(12px + var(--sig-shift, 0px)); }
+
 .flash {
   position: absolute;
   z-index: 5;
@@ -898,6 +919,81 @@ body.stamp-tl .stamp { left: 14px; top: 12px; }
   border: 2px solid #141110;
 }
 
+/* ---------- signature whiteboard ---------- */
+.sig-board {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(8, 6, 5, 0.74);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.sig-board[hidden] { display: none; }
+.sig-board-card {
+  width: min(520px, 100%);
+  max-height: 92dvh;
+  overflow: auto;
+  display: grid;
+  gap: 10px;
+  background: #17130f;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 14px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
+}
+.sig-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sig-board-head h2 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+.sig-pad-wrap {
+  background: #fff;
+  border: 1px solid #d9d2c8;
+  border-radius: 14px;
+  overflow: hidden;
+}
+#sigPad {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 2;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+.sig-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sig-name-row .text-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.sig-board-foot {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.sig-board-foot .primary-btn { padding: 11px 16px; font-size: 13px; }
+#newSigBtn { align-self: flex-start; }
+
 /* ---------- settings ---------- */
 .rows { display: grid; gap: 8px; overflow-y: auto; min-height: 0; flex: 1 1 auto; -webkit-overflow-scrolling: touch; padding-right: 2px; }
 .row {
@@ -1035,6 +1131,24 @@ body.stamp-tl .stamp { left: 14px; top: 12px; }
   overflow: hidden;
   white-space: nowrap;
 }
+
+.sig-sample-box {
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: #120f0d;
+  padding: 10px 12px;
+}
+.sig-sample {
+  width: 100%;
+  height: 64px;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+.sig-sample[hidden] { display: none; }
 
 .color-row {
   display: flex;
@@ -1759,6 +1873,26 @@ body.glass .detail-edit {
 .ed-stamp[data-pos="tr"] { top: 10px; right: 12px; align-items: flex-end; text-align: right; }
 .ed-stamp[data-pos="bl"] { bottom: 10px; left: 12px; }
 .ed-stamp[data-pos="br"] { bottom: 10px; right: 12px; align-items: flex-end; text-align: right; }
+.ed-sig {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  width: min(36%, 132px);
+  aspect-ratio: 5 / 2;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  filter: drop-shadow(0 0 4px rgba(0, 0, 0, 0.28));
+}
+.ed-sig[hidden] { display: none; }
+.ed-sig[data-pos="tl"] { top: calc(10px + var(--sig-shift, 0px)); left: 12px; }
+.ed-sig[data-pos="tr"] { top: calc(10px + var(--sig-shift, 0px)); right: 12px; }
+.ed-sig[data-pos="bl"] { bottom: calc(10px + var(--sig-shift, 0px)); left: 12px; }
+.ed-sig[data-pos="br"] { bottom: calc(10px + var(--sig-shift, 0px)); right: 12px; }
 
 .save-hint {
   margin: 0 4px;

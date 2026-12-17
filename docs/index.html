@@ -41,6 +41,7 @@
       </div>
 
       <div class="stamp" id="stampPreview">DEC 09 2026</div>
+      <div class="sig-preview" id="sigPreview" hidden></div>
       <div class="flash" id="flash"></div>
 
       <!-- Only used for a camera error now. The camera starts by itself. -->
@@ -88,6 +89,27 @@
   <div class="toast" id="toast" hidden></div>
 
   <div class="scrim" id="scrim" hidden></div>
+
+  <!-- signature whiteboard -->
+  <div class="sig-board" id="sigBoard" hidden role="dialog" aria-modal="true" aria-label="Draw signature">
+    <div class="sig-board-card">
+      <div class="sig-board-head">
+        <h2>Draw signature</h2>
+        <button class="icon-btn" id="closeSigBoard" type="button" aria-label="Close signature whiteboard">✕</button>
+      </div>
+      <p class="row-sub">Draw with your finger or mouse. The ink colour follows the date colour.</p>
+      <div class="sig-pad-wrap"><canvas id="sigPad" width="900" height="360" aria-label="Signature drawing area"></canvas></div>
+      <label class="sig-name-row">
+        <span>Name</span>
+        <input class="text-input" id="sigName" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="Signature 1" aria-label="Signature name" />
+      </label>
+      <div class="sig-board-foot">
+        <button class="ghost-btn" id="sigClear" type="button">Clear</button>
+        <button class="ghost-btn" id="sigCancel" type="button">Cancel</button>
+        <button class="primary-btn" id="sigSave" type="button">Save signature</button>
+      </div>
+    </div>
+  </div>
 
   <!-- all filters in one tab -->
   <section class="sheet" id="filterSheet" hidden aria-label="Filters">
@@ -193,6 +215,35 @@
             <span id="stampScaleVal">1.0×</span>
           </label>
           <input id="stampScale" class="zoom-range" type="range" min="0.6" max="2.4" step="0.1" value="1" aria-label="Date size" />
+        </div>
+      </div>
+      <div class="set-section" id="sigSection">
+        <div class="set-section-head">
+          <span class="set-section-title">Signature</span>
+          <span class="set-section-sub">Draw a signature on a whiteboard and stamp it on photos. The colour matches the date.</span>
+        </div>
+        <div class="row">
+          <div class="row-text">
+            <div class="row-title">Signature stamp</div>
+            <div class="row-sub">Print the chosen signature on the photo.</div>
+          </div>
+          <button class="switch" id="sigToggle" role="switch" aria-checked="false" aria-label="Signature stamp"><span></span></button>
+        </div>
+        <div class="row row-stack">
+          <div class="row-text">
+            <div class="row-title">Your signatures</div>
+            <div class="row-sub" id="sigHint">Draw a signature to use here.</div>
+          </div>
+          <div class="sig-sample-box"><div class="sig-sample" id="sigSample" hidden></div></div>
+          <div class="chips" id="sigChips"></div>
+          <button class="pill-btn" id="newSigBtn" type="button">Draw new signature</button>
+        </div>
+        <div class="row row-stack">
+          <div class="row-text">
+            <div class="row-title">Position</div>
+            <div class="row-sub">Pick the corner for the signature, like the date.</div>
+          </div>
+          <div class="chips" id="sigPosChips"></div>
         </div>
       </div>
       <div class="set-section glass-section" id="glassSection">
@@ -369,6 +420,7 @@
       <div class="fx" id="editorVignette"></div>
       <div class="fx" id="editorGrain"></div>
       <div class="ed-stamp" id="editorStamp" hidden></div>
+      <div class="ed-sig" id="editorSig" hidden></div>
     </div>
     <div class="ed-panel-wrap">
       <div class="ed-tabs" role="tablist">
@@ -415,6 +467,15 @@
             <span id="edStampScaleVal">1.0×</span>
           </label>
           <input id="edStampScale" class="zoom-range" type="range" min="0.6" max="2.4" step="0.1" value="1" aria-label="Date size" />
+        </div>
+        <div class="ed-group ed-sig-group">
+          <div class="ed-stamp-row">
+            <span class="ed-stamp-title">Add signature</span>
+            <button class="switch" id="edSigToggle" role="switch" aria-checked="false" aria-label="Add signature to this photo"><span></span></button>
+          </div>
+          <div class="chips" id="edSigChips"></div>
+          <div class="chips" id="edSigPosChips"></div>
+          <div class="row-sub" id="edSigHint">The signature uses the same colour as the date. Draw signatures in Settings.</div>
         </div>
       </div>
     </div>

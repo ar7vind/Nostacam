@@ -277,6 +277,25 @@ const datePresetChips = $("datePresetChips");
 const savedFmtChips = $("savedFmtChips");
 const dateFmtName = $("dateFmtName");
 const saveDateFmtBtn = $("saveDateFmtBtn");
+const sigToggle = $("sigToggle");
+const sigChips = $("sigChips");
+const sigPosChips = $("sigPosChips");
+const sigSample = $("sigSample");
+const sigPreview = $("sigPreview");
+const sigHint = $("sigHint");
+const newSigBtn = $("newSigBtn");
+const sigBoard = $("sigBoard");
+const sigPad = $("sigPad");
+const sigName = $("sigName");
+const sigClear = $("sigClear");
+const sigCancel = $("sigCancel");
+const sigSave = $("sigSave");
+const closeSigBoardBtn = $("closeSigBoard");
+const editorSigEl = $("editorSig");
+const edSigToggle = $("edSigToggle");
+const edSigChips = $("edSigChips");
+const edSigPosChips = $("edSigPosChips");
+const edSigHint = $("edSigHint");
 const glassToggle = $("glassToggle");
 const glassCustomBtn = $("glassCustomBtn");
 const glassCustom = $("glassCustom");
@@ -353,6 +372,7 @@ let editorItem = null;
 let editorPreset = PRESETS[0];
 // The editor has its own date stamp, so it can differ from the camera stamp.
 let editorStamp = null;
+let editorSig = null; // the editor can use a saved signature
 let savedFmts = []; // custom date formats saved in Settings
 let glassOn = false; // High graphic UI look on or off (off by default)
 const GLASS_DEFAULTS = {
@@ -853,6 +873,7 @@ function applyStampCfg() {
   document.body.classList.add(`stamp-${stampCfg.pos}`);
   renderStampChips();
   renderStampText();
+  paintSigPreview();
 }
 
 // The preview and the settings sample show every line of the stamp.
@@ -917,6 +938,349 @@ function renderStampChips() {
   }
 
   if (stampColor) stampColor.value = /^#[0-9a-f]{6}$/i.test(stampCfg.color) ? stampCfg.color : "#ffa03c";
+}
+
+/* ---------- signatures ---------- */
+
+const SIG_KEY = "vc.sigs";
+const SIG_ACTIVE_KEY = "vc.sigactive";
+const SIG_ON_KEY = "vc.sigon";
+const SIG_CFG_KEY = "vc.sigcfg";
+let signatures = []; // drawn signatures saved on this device
+let activeSigId = "";
+let sigOn = false; // signature stamp on or off
+let sigCfg = { pos: "bl" }; // where the signature sits
+const sigImages = new Map(); // signature id -> loaded image
+const sigTintCache = new Map(); // signature id + colour -> tinted canvas
+let sigPadReady = false;
+let sigDrawing = false;
+let sigLast = null;
+let sigHasInk = false;
+
+function loadSignatures() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SIG_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((s) => s && typeof s.data === "string" && s.data.indexOf("data:image/") === 0)
+      .map((s, i) => ({
+        id: String(s.id || `s-${i}-${Math.random().toString(36).slice(2, 6)}`),
+        name: String(s.name || `Signature ${i + 1}`).slice(0, 24),
+        data: s.data,
+      }));
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveSignatures() {
+  try {
+    localStorage.setItem(SIG_KEY, JSON.stringify(signatures));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function saveSigState() {
+  try {
+    localStorage.setItem(SIG_ACTIVE_KEY, activeSigId || "");
+    localStorage.setItem(SIG_ON_KEY, sigOn ? "1" : "0");
+    localStorage.setItem(SIG_CFG_KEY, JSON.stringify(sigCfg));
+  } catch (e) {
+    // keep it for this visit only
+  }
+}
+
+function activeSignature() {
+  return signatures.find((s) => s.id === activeSigId) || null;
+}
+
+function loadSigImage(sig) {
+  return new Promise((resolve) => {
+    if (!sig) {
+      resolve(null);
+      return;
+    }
+    const have = sigImages.get(sig.id);
+    if (have && have.complete && have.naturalWidth) {
+      resolve(have);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      sigImages.set(sig.id, img);
+      resolve(img);
+    };
+    img.onerror = () => resolve(null);
+    img.src = sig.data;
+  });
+}
+
+function loadAllSigImages() {
+  signatures.forEach((s) => loadSigImage(s));
+}
+
+function clearSigTintCache(id) {
+  if (!sigTintCache.size) return;
+  if (!id) {
+    sigTintCache.clear();
+    return;
+  }
+  [...sigTintCache.keys()].forEach((key) => {
+    if (key.indexOf(id + "|") === 0) sigTintCache.delete(key);
+  });
+}
+
+function setSigMask(el, sig, color) {
+  if (!el || !sig) return;
+  el.style.backgroundColor = color || stampCfg.color;
+  const url = `url("${sig.data}")`;
+  el.style.webkitMaskImage = url;
+  el.style.maskImage = url;
+}
+
+function paintSigPreview() {
+  const sig = activeSignature();
+  if (sigPreview) {
+    const show = !!(sigOn && sig);
+    sigPreview.hidden = !show;
+    if (show) {
+      setSigMask(sigPreview, sig, stampCfg.color);
+      let shift = 0;
+      if (stampOn && sigCfg.pos === stampCfg.pos && stampPreview && !stampPreview.classList.contains("hidden")) {
+        shift = (stampPreview.offsetHeight || 0) + 8;
+      }
+      sigPreview.style.setProperty("--sig-shift", `${shift}px`);
+    }
+  }
+  if (sigSample) {
+    sigSample.hidden = !sig;
+    if (sig) setSigMask(sigSample, sig, stampCfg.color);
+  }
+  document.body.classList.remove("sig-tl", "sig-tr", "sig-bl", "sig-br");
+  if (sigCfg.pos) document.body.classList.add(`sig-${sigCfg.pos}`);
+}
+
+function renderSigChips(container, activeId, onPick, onDelete) {
+  if (!container) return;
+  container.innerHTML = "";
+  signatures.forEach((sig) => {
+    const wrap = document.createElement("span");
+    wrap.className = "fmt-chip sig-chip" + (sig.id === activeId ? " active" : "");
+    const apply = document.createElement("button");
+    apply.type = "button";
+    apply.className = "fmt-apply";
+    apply.textContent = sig.name;
+    apply.title = sig.name;
+    apply.addEventListener("click", () => onPick(sig.id));
+    wrap.appendChild(apply);
+    if (onDelete) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "fmt-del";
+      del.setAttribute("aria-label", `Delete signature ${sig.name}`);
+      del.textContent = "✕";
+      del.addEventListener("click", () => onDelete(sig.id));
+      wrap.appendChild(del);
+    }
+    container.appendChild(wrap);
+  });
+}
+
+function renderSigPosChips(container, current, onPick) {
+  if (!container) return;
+  container.innerHTML = "";
+  STAMP_POS.forEach((p) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (p.id === current ? " active" : "");
+    b.textContent = p.name;
+    b.addEventListener("click", () => onPick(p.id));
+    container.appendChild(b);
+  });
+}
+
+function updateSigUI() {
+  if (!activeSigId || !signatures.some((s) => s.id === activeSigId)) {
+    activeSigId = signatures[0] ? signatures[0].id : "";
+  }
+  if (sigToggle) {
+    sigToggle.classList.toggle("on", sigOn);
+    sigToggle.setAttribute("aria-checked", String(sigOn));
+  }
+  if (sigHint) {
+    sigHint.textContent = signatures.length
+      ? "Pick one to use. Tap the small x to delete it."
+      : "Draw a signature to use here.";
+  }
+  renderSigChips(
+    sigChips,
+    activeSigId,
+    (id) => {
+      activeSigId = id;
+      saveSigState();
+      updateSigUI();
+    },
+    deleteSignature
+  );
+  renderSigPosChips(sigPosChips, sigCfg.pos, (pos) => {
+    sigCfg.pos = pos;
+    saveSigState();
+    updateSigUI();
+  });
+  paintSigPreview();
+  if (editorSig) renderEditorSigUI();
+}
+
+function deleteSignature(id) {
+  const found = signatures.find((s) => s.id === id);
+  if (!found) return;
+  signatures = signatures.filter((s) => s.id !== id);
+  sigImages.delete(id);
+  clearSigTintCache(id);
+  if (activeSigId === id) activeSigId = signatures[0] ? signatures[0].id : "";
+  saveSignatures();
+  saveSigState();
+  if (editorSig && editorSig.id === id) editorSig.id = activeSigId;
+  updateSigUI();
+  toast(`Deleted "${found.name}"`);
+}
+
+function tintedSignature(sig, color) {
+  if (!sig) return null;
+  const img = sigImages.get(sig.id);
+  if (!img || !img.complete || !img.naturalWidth) return null;
+  const key = `${sig.id}|${color}`;
+  const hit = sigTintCache.get(key);
+  if (hit) return hit;
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const x = c.getContext("2d");
+  if (!x) return null;
+  x.drawImage(img, 0, 0);
+  x.globalCompositeOperation = "source-in";
+  x.fillStyle = color;
+  x.fillRect(0, 0, c.width, c.height);
+  sigTintCache.set(key, c);
+  return c;
+}
+
+// Draws the chosen signature in the date colour. avoid keeps it clear of the
+// date stamp when both sit in the same corner.
+function drawSignatureCfg(ctx, w, h, cfg, flip, avoid) {
+  if (!cfg) return;
+  const sig = signatures.find((s) => s.id === cfg.id) || activeSignature();
+  if (!sig) return;
+  const color = cfg.color || stampCfg.color;
+  const src = tintedSignature(sig, color);
+  if (!src) return;
+  const min = Math.min(w, h);
+  const sw = min * 0.3 * (cfg.scale || 1);
+  const sh = sw * (src.height / src.width || 0.4);
+  const pad = Math.max(12, min * 0.035);
+  let off = 0;
+  if (avoid) {
+    const dateSize = Math.max(14, Math.round(min * 0.045 * (avoid.scale || 1)));
+    off = dateSize * (1.3 * (avoid.lines || 1) + 0.8);
+  }
+  const left = cfg.pos.endsWith("l");
+  const top = cfg.pos.startsWith("t");
+  ctx.save();
+  ctx.globalAlpha = 0.96;
+  ctx.shadowColor = hexToRgba(color, 0.55);
+  ctx.shadowBlur = Math.max(2, sw * 0.045);
+  if (!flip) {
+    const x = left ? pad : w - pad - sw;
+    const y = top ? pad + off : h - pad - off - sh;
+    ctx.drawImage(src, x, y, sw, sh);
+  } else {
+    const W = h;
+    const H = w;
+    const ax = left ? pad : W - pad - sw;
+    const ay = top ? pad + off : H - pad - off - sh;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.transform(0, 1, -1, 0, w - ay, ax);
+    ctx.drawImage(src, 0, 0, sw, sh);
+  }
+  ctx.restore();
+}
+
+function initSigPad() {
+  if (!sigPad || sigPadReady) return;
+  const ctx = sigPad.getContext("2d");
+  if (!ctx) return;
+  ctx.lineWidth = 16;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#111111";
+  ctx.fillStyle = "#111111";
+  sigPadReady = true;
+}
+
+function clearSigPad() {
+  if (!sigPad) return;
+  const ctx = sigPad.getContext("2d");
+  if (ctx) ctx.clearRect(0, 0, sigPad.width, sigPad.height);
+  sigHasInk = false;
+}
+
+function sigPoint(e) {
+  const r = sigPad.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (sigPad.width / (r.width || 1)),
+    y: (e.clientY - r.top) * (sigPad.height / (r.height || 1)),
+  };
+}
+
+function openSigBoard() {
+  if (!sigBoard) return;
+  initSigPad();
+  clearSigPad();
+  if (sigName) sigName.value = "";
+  sigBoard.hidden = false;
+  pushBackState();
+}
+
+function closeSigBoard(fromBack) {
+  if (!sigBoard || sigBoard.hidden) return;
+  sigBoard.hidden = true;
+  sigDrawing = false;
+  if (!fromBack) dropBackState();
+}
+
+async function saveSigFromBoard() {
+  if (!sigHasInk || !sigPad) {
+    toast("Draw a signature first");
+    return;
+  }
+  const data = sigPad.toDataURL("image/png");
+  if (!data || data.length < 100) {
+    toast("Draw a signature first");
+    return;
+  }
+  const name = (sigName && sigName.value ? sigName.value : "").trim().slice(0, 24) || `Signature ${signatures.length + 1}`;
+  const sig = {
+    id: `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    name,
+    data,
+  };
+  signatures.push(sig);
+  if (!saveSignatures()) {
+    signatures.pop();
+    toast("Storage is full. Delete a signature first.");
+    return;
+  }
+  activeSigId = sig.id;
+  sigOn = true;
+  saveSigState();
+  clearSigTintCache();
+  await loadSigImage(sig);
+  if (editorSig) editorSig.id = sig.id;
+  closeSigBoard();
+  updateSigUI();
+  toast(`Saved "${name}"`);
 }
 
 /* ---------- shutter sound and touch feedback ---------- */
@@ -1978,12 +2342,26 @@ function drawStampCfg(ctx, w, h, cfg, lines, flip) {
 }
 
 function drawStamp(ctx, w, h) {
-  if (!stampOn) return;
+  if (!stampOn && !sigOn) return;
   // If the phone is turned but the frame is still portrait, the saved image is
   // turned when viewed. Draw in the turned frame, so the date sits in the
   // corner the user picked and reads upright.
   const flip = (lockTurn ? lockTurn.turned : deviceLandscape) && h > w;
-  drawStampCfg(ctx, w, h, stampCfg, stampLines(), flip);
+  if (stampOn) drawStampCfg(ctx, w, h, stampCfg, stampLines(), flip);
+  if (sigOn) {
+    const avoid =
+      stampOn && stampCfg.pos === sigCfg.pos
+        ? { lines: stampLines().length, scale: stampCfg.scale || 1 }
+        : null;
+    drawSignatureCfg(
+      ctx,
+      w,
+      h,
+      { id: activeSigId, pos: sigCfg.pos, color: stampCfg.color },
+      flip,
+      avoid
+    );
+  }
 }
 
 // The camera frame, cropped by the digital part of the zoom. The frame fills
@@ -2110,7 +2488,7 @@ function drawLookedFrame(canvas, ctx, withFlash, fast) {
   drawLeak(ctx, look.leak, w, h);
   drawGlow(ctx, w, h, look.glow || 0);
   if (withFlash) drawFlashGlow(ctx, w, h);
-  if (stampOn) drawStamp(ctx, w, h);
+  if (stampOn || sigOn) drawStamp(ctx, w, h);
 }
 
 // A video frame with the vintage look. The corners, grain and light leaks are
@@ -2186,7 +2564,7 @@ function drawVideoFrameLook(canvas, ctx) {
   if (soft > 0.02) soften(ctx, canvas, soft);
   const layer = videoFxLayer(w, h);
   if (layer) ctx.drawImage(layer, 0, 0);
-  if (stampOn) {
+  if (stampOn || sigOn) {
     ctx.save();
     drawStamp(ctx, w, h);
     ctx.restore();
@@ -2313,7 +2691,7 @@ async function drawLookedFrameSlow(canvas, ctx, withFlash) {
   drawLeak(ctx, look.leak, w, h);
   drawGlow(ctx, w, h, look.glow || 0);
   if (withFlash) drawFlashGlow(ctx, w, h);
-  if (stampOn) drawStamp(ctx, w, h);
+  if (stampOn || sigOn) drawStamp(ctx, w, h);
 }
 
 function animateFlash() {
@@ -3320,6 +3698,7 @@ function setEditorBlob(blob, kind) {
   editorPreset = defaultEditorPreset();
   editorLook = Object.assign({}, editorPreset.look, { grain: 0, soft: 0 });
   initEditorStamp();
+  initEditorSig();
   buildEditorSliders();
   if (editorPickBtn) editorPickBtn.hidden = isVideo;
   if (editorHint) editorHint.textContent = isVideo ? EDITOR_VIDEO_HINT : EDITOR_PHOTO_HINT;
@@ -3565,6 +3944,15 @@ function initEditorStamp() {
   };
 }
 
+function initEditorSig() {
+  if (editorSig) return;
+  editorSig = {
+    on: false,
+    id: activeSigId || (signatures[0] ? signatures[0].id : ""),
+    pos: sigCfg.pos || "bl",
+  };
+}
+
 function editorStampLines(cfg) {
   const d = new Date();
   const lines = [formatDateStamp(cfg.fmt, d)];
@@ -3576,18 +3964,72 @@ function editorStampLines(cfg) {
 function paintEditorStamp() {
   if (!editorStamp || !editorStampEl) return;
   editorStampEl.hidden = !editorStamp.on;
-  if (!editorStamp.on) return;
-  editorStampEl.innerHTML = editorStampLines(editorStamp)
-    .map((l) => `<span class="stamp-line">${escapeHtml(l)}</span>`)
-    .join("");
-  editorStampEl.style.fontFamily = stampFontStack(editorStamp);
-  editorStampEl.style.color = editorStamp.color;
-  editorStampEl.style.textShadow = `0 0 8px ${hexToRgba(editorStamp.color, 0.85)}`;
-  const sw = (editorPreviewEl && editorPreviewEl.clientWidth) || 340;
-  const sh = (editorPreviewEl && editorPreviewEl.clientHeight) || 300;
-  const size = Math.max(10, Math.round(Math.min(sw, sh) * 0.045 * (editorStamp.scale || 1)));
-  editorStampEl.style.fontSize = `${size}px`;
-  editorStampEl.dataset.pos = editorStamp.pos;
+  if (editorStamp.on) {
+    editorStampEl.innerHTML = editorStampLines(editorStamp)
+      .map((l) => `<span class="stamp-line">${escapeHtml(l)}</span>`)
+      .join("");
+    editorStampEl.style.fontFamily = stampFontStack(editorStamp);
+    editorStampEl.style.color = editorStamp.color;
+    editorStampEl.style.textShadow = `0 0 8px ${hexToRgba(editorStamp.color, 0.85)}`;
+    const sw = (editorPreviewEl && editorPreviewEl.clientWidth) || 340;
+    const sh = (editorPreviewEl && editorPreviewEl.clientHeight) || 300;
+    const size = Math.max(10, Math.round(Math.min(sw, sh) * 0.045 * (editorStamp.scale || 1)));
+    editorStampEl.style.fontSize = `${size}px`;
+    editorStampEl.dataset.pos = editorStamp.pos;
+  }
+  paintEditorSig();
+}
+
+function paintEditorSig() {
+  if (!editorSig || !editorSigEl) return;
+  const sig = signatures.find((s) => s.id === editorSig.id) || activeSignature();
+  const show = !!(editorSig.on && sig);
+  editorSigEl.hidden = !show;
+  if (!show) return;
+  setSigMask(editorSigEl, sig, editorStamp && editorStamp.color ? editorStamp.color : stampCfg.color);
+  editorSigEl.dataset.pos = editorSig.pos;
+  let shift = 0;
+  if (editorStamp && editorStamp.on && editorStamp.pos === editorSig.pos && editorStampEl) {
+    shift = (editorStampEl.offsetHeight || 0) + 8;
+  }
+  editorSigEl.style.setProperty("--sig-shift", `${shift}px`);
+}
+
+function renderEditorSigUI() {
+  if (!editorSig) return;
+  if (!signatures.some((s) => s.id === editorSig.id)) {
+    editorSig.id =
+      activeSigId && signatures.some((s) => s.id === activeSigId)
+        ? activeSigId
+        : signatures[0]
+          ? signatures[0].id
+          : "";
+  }
+  if (edSigToggle) {
+    edSigToggle.classList.toggle("on", editorSig.on);
+    edSigToggle.setAttribute("aria-checked", String(editorSig.on));
+  }
+  renderSigChips(
+    edSigChips,
+    editorSig.id,
+    (id) => {
+      editorSig.id = id;
+      renderEditorSigUI();
+      paintEditorStamp();
+    },
+    null
+  );
+  renderSigPosChips(edSigPosChips, editorSig.pos, (pos) => {
+    editorSig.pos = pos;
+    renderEditorSigUI();
+    paintEditorStamp();
+  });
+  if (edSigHint) {
+    edSigHint.textContent = signatures.length
+      ? "The signature uses the same colour as the date."
+      : "Draw a signature in Settings first.";
+  }
+  paintEditorSig();
 }
 
 function pickEditorFormat(fmt, fmt2) {
@@ -3664,6 +4106,7 @@ function renderEditorDateUI() {
   }
   if (edStampScale) edStampScale.value = String(editorStamp.scale || 1);
   if (edStampScaleVal) edStampScaleVal.textContent = `${(editorStamp.scale || 1).toFixed(1)}×`;
+  renderEditorSigUI();
   paintEditorStamp();
 }
 
@@ -3762,6 +4205,7 @@ async function renderEditorBlob(item, look, stamp) {
   if (stamp && stamp.on) {
     drawStampCfg(ctx, w, h, stamp, editorStampLines(stamp), false);
   }
+  drawEditorSignature(ctx, w, h, stamp);
   return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
 }
 
@@ -3781,6 +4225,24 @@ function drawEditorVideoFrame(canvas, ctx, source, look, stamp) {
   drawLeak(ctx, look.leak, w, h);
   if ((look.glow || 0) > 0) drawGlow(ctx, w, h, look.glow, canvas);
   if (stamp && stamp.on) drawStampCfg(ctx, w, h, stamp, editorStampLines(stamp), false);
+  drawEditorSignature(ctx, w, h, stamp);
+}
+
+function drawEditorSignature(ctx, w, h, stamp) {
+  if (!editorSig || !editorSig.on) return;
+  const ds = stamp || editorStamp;
+  const avoid =
+    ds && ds.on && ds.pos === editorSig.pos
+      ? { lines: editorStampLines(ds).length, scale: ds.scale || 1 }
+      : null;
+  drawSignatureCfg(
+    ctx,
+    w,
+    h,
+    { id: editorSig.id, pos: editorSig.pos, color: (ds && ds.color) || stampCfg.color },
+    false,
+    avoid
+  );
 }
 
 // A video recorded on the phone can report no length until the player looks
@@ -4211,6 +4673,10 @@ function dropBackState() {
 
 // Closes the topmost menu. Answers true when it closed something.
 function backLayers() {
+  if (sigBoard && !sigBoard.hidden) {
+    closeSigBoard(true);
+    return true;
+  }
   if (editorOpen) {
     closeEditor();
     return true;
@@ -4561,7 +5027,81 @@ stampToggle.addEventListener("click", () => {
   stampToggle.classList.toggle("on", stampOn);
   stampToggle.setAttribute("aria-checked", String(stampOn));
   stampPreview.classList.toggle("hidden", !stampOn);
+  paintSigPreview();
 });
+
+if (sigToggle) {
+  sigToggle.addEventListener("click", () => {
+    if (!sigOn && !activeSignature()) {
+      toast("Draw a signature first");
+      return;
+    }
+    sigOn = !sigOn;
+    saveSigState();
+    updateSigUI();
+  });
+}
+
+if (newSigBtn) newSigBtn.addEventListener("click", openSigBoard);
+if (closeSigBoardBtn) closeSigBoardBtn.addEventListener("click", () => closeSigBoard());
+if (sigCancel) sigCancel.addEventListener("click", () => closeSigBoard());
+if (sigBoard) {
+  sigBoard.addEventListener("click", (e) => {
+    if (e.target === sigBoard) closeSigBoard();
+  });
+}
+if (sigClear) sigClear.addEventListener("click", clearSigPad);
+if (sigSave) sigSave.addEventListener("click", saveSigFromBoard);
+if (sigPad) {
+  const endSigDraw = () => {
+    sigDrawing = false;
+    sigLast = null;
+  };
+  sigPad.addEventListener("pointerdown", (e) => {
+    initSigPad();
+    const ctx = sigPad.getContext("2d");
+    if (!ctx) return;
+    e.preventDefault();
+    sigDrawing = true;
+    sigHasInk = true;
+    const p = sigPoint(e);
+    sigLast = p;
+    try {
+      sigPad.setPointerCapture(e.pointerId);
+    } catch (err) {
+      // older browsers keep the pointer on the canvas anyway
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  sigPad.addEventListener("pointermove", (e) => {
+    if (!sigDrawing || !sigLast) return;
+    e.preventDefault();
+    const ctx = sigPad.getContext("2d");
+    if (!ctx) return;
+    const p = sigPoint(e);
+    ctx.beginPath();
+    ctx.moveTo(sigLast.x, sigLast.y);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    sigLast = p;
+  });
+  sigPad.addEventListener("pointerup", endSigDraw);
+  sigPad.addEventListener("pointercancel", endSigDraw);
+}
+
+if (edSigToggle) {
+  edSigToggle.addEventListener("click", () => {
+    if (!editorSig) return;
+    if (!signatures.length) {
+      toast("Draw a signature in Settings first");
+      return;
+    }
+    editorSig.on = !editorSig.on;
+    renderEditorDateUI();
+  });
+}
 
 // The date and time pattern is saved as you type. The stamp shows the result
 // at once, on one line or on two.
@@ -4856,6 +5396,7 @@ if (edStampScale) {
 }
 
 window.addEventListener("resize", paintEditorStamp);
+window.addEventListener("resize", paintSigPreview);
 
 if (importInput) {
   importInput.addEventListener("change", () => finishInputPick(importInput.files));
@@ -5145,8 +5686,31 @@ try {
 if (!STAMP_FONTS.some((f) => f.id === stampCfg.font)) stampCfg.font = "term";
 if (!STAMP_POS.some((p) => p.id === stampCfg.pos)) stampCfg.pos = "br";
 stampCfg.scale = clamp(parseFloat(stampCfg.scale) || 1, 0.6, 2.4);
+signatures = loadSignatures();
+try {
+  activeSigId = localStorage.getItem(SIG_ACTIVE_KEY) || "";
+} catch (e) {
+  activeSigId = "";
+}
+if (!activeSigId || !signatures.some((s) => s.id === activeSigId)) {
+  activeSigId = signatures[0] ? signatures[0].id : "";
+}
+try {
+  sigOn = localStorage.getItem(SIG_ON_KEY) === "1";
+} catch (e) {
+  sigOn = false;
+}
+try {
+  const savedSigCfg = JSON.parse(localStorage.getItem(SIG_CFG_KEY) || "null");
+  if (savedSigCfg && typeof savedSigCfg === "object") sigCfg = Object.assign(sigCfg, savedSigCfg);
+} catch (e) {
+  // keep the default spot
+}
+if (!STAMP_POS.some((p) => p.id === sigCfg.pos)) sigCfg.pos = "bl";
+loadAllSigImages();
 savedFmts = loadSavedFmts();
 applyStampCfg();
+updateSigUI();
 refreshDateChips();
 buildEditorSliders();
 if (document.fonts && document.fonts.load) {
