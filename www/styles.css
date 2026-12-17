@@ -322,7 +322,7 @@ body.stamp-tl .stamp { left: 14px; top: 12px; }
 .sig-preview {
   position: absolute;
   z-index: 4;
-  width: min(38%, 150px);
+  width: calc(min(38%, 150px) * var(--sig-scale, 1));
   aspect-ratio: 5 / 2;
   pointer-events: none;
   user-select: none;
@@ -339,6 +339,19 @@ body.sig-tl .sig-preview { left: 14px; top: calc(12px + var(--sig-shift, 0px)); 
 body.sig-tr .sig-preview { right: 14px; top: calc(12px + var(--sig-shift, 0px)); }
 body.sig-bl .sig-preview { left: 14px; bottom: calc(12px + var(--sig-shift, 0px)); }
 body.sig-br .sig-preview { right: 14px; bottom: calc(12px + var(--sig-shift, 0px)); }
+
+/* Like the date, the signature turns with the photo when the phone is held
+   landscape and the app window stays portrait. */
+@media (orientation: portrait) {
+  body.device-landscape .sig-preview {
+    top: auto; bottom: auto;
+    transform: translate(-30%, -75%) rotate(90deg);
+  }
+  body.device-landscape.sig-br .sig-preview { left: 14px; right: auto; bottom: 12px; top: auto; transform: translate(calc(-30% + var(--sig-shift, 0px)), -75%) rotate(90deg); }
+  body.device-landscape.sig-bl .sig-preview { left: 14px; right: auto; top: 12px; bottom: auto; transform: translate(calc(-30% + var(--sig-shift, 0px)), 75%) rotate(90deg); }
+  body.device-landscape.sig-tl .sig-preview { right: 14px; left: auto; top: 12px; bottom: auto; transform: translate(calc(30% - var(--sig-shift, 0px)), 75%) rotate(90deg); }
+  body.device-landscape.sig-tr .sig-preview { right: 14px; left: auto; bottom: 12px; top: auto; transform: translate(calc(30% - var(--sig-shift, 0px)), -75%) rotate(90deg); }
+}
 
 .flash {
   position: absolute;
@@ -1878,7 +1891,7 @@ body.glass .detail-edit {
   z-index: 4;
   pointer-events: none;
   user-select: none;
-  width: min(36%, 132px);
+  width: calc(min(36%, 132px) * var(--sig-scale, 1));
   aspect-ratio: 5 / 2;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;

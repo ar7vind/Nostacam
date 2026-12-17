@@ -283,6 +283,8 @@ const sigPosChips = $("sigPosChips");
 const sigSample = $("sigSample");
 const sigPreview = $("sigPreview");
 const sigHint = $("sigHint");
+const sigScale = $("sigScale");
+const sigScaleVal = $("sigScaleVal");
 const newSigBtn = $("newSigBtn");
 const sigBoard = $("sigBoard");
 const sigPad = $("sigPad");
@@ -295,6 +297,8 @@ const editorSigEl = $("editorSig");
 const edSigToggle = $("edSigToggle");
 const edSigChips = $("edSigChips");
 const edSigPosChips = $("edSigPosChips");
+const edSigScale = $("edSigScale");
+const edSigScaleVal = $("edSigScaleVal");
 const edSigHint = $("edSigHint");
 const glassToggle = $("glassToggle");
 const glassCustomBtn = $("glassCustomBtn");
@@ -949,7 +953,7 @@ const SIG_CFG_KEY = "vc.sigcfg";
 let signatures = []; // drawn signatures saved on this device
 let activeSigId = "";
 let sigOn = false; // signature stamp on or off
-let sigCfg = { pos: "bl" }; // where the signature sits
+let sigCfg = { pos: "bl", scale: 1 }; // where the signature sits and how big it is
 const sigImages = new Map(); // signature id -> loaded image
 const sigTintCache = new Map(); // signature id + colour -> tinted canvas
 let sigPadReady = false;
@@ -1047,6 +1051,7 @@ function paintSigPreview() {
     sigPreview.hidden = !show;
     if (show) {
       setSigMask(sigPreview, sig, stampCfg.color);
+      sigPreview.style.setProperty("--sig-scale", String(sigCfg.scale || 1));
       let shift = 0;
       if (stampOn && sigCfg.pos === stampCfg.pos && stampPreview && !stampPreview.classList.contains("hidden")) {
         shift = (stampPreview.offsetHeight || 0) + 8;
@@ -1129,6 +1134,8 @@ function updateSigUI() {
     saveSigState();
     updateSigUI();
   });
+  if (sigScale) sigScale.value = String(sigCfg.scale || 1);
+  if (sigScaleVal) sigScaleVal.textContent = `${(sigCfg.scale || 1).toFixed(1)}×`;
   paintSigPreview();
   if (editorSig) renderEditorSigUI();
 }
@@ -1177,7 +1184,7 @@ function drawSignatureCfg(ctx, w, h, cfg, flip, avoid) {
   const src = tintedSignature(sig, color);
   if (!src) return;
   const min = Math.min(w, h);
-  const sw = min * 0.3 * (cfg.scale || 1);
+  const sw = min * 0.3 * (cfg.scale || sigCfg.scale || 1);
   const sh = sw * (src.height / src.width || 0.4);
   const pad = Math.max(12, min * 0.035);
   let off = 0;
@@ -2357,7 +2364,7 @@ function drawStamp(ctx, w, h) {
       ctx,
       w,
       h,
-      { id: activeSigId, pos: sigCfg.pos, color: stampCfg.color },
+      { id: activeSigId, pos: sigCfg.pos, scale: sigCfg.scale || 1, color: stampCfg.color },
       flip,
       avoid
     );
@@ -3950,6 +3957,7 @@ function initEditorSig() {
     on: false,
     id: activeSigId || (signatures[0] ? signatures[0].id : ""),
     pos: sigCfg.pos || "bl",
+    scale: sigCfg.scale || 1,
   };
 }
 
@@ -3988,6 +3996,7 @@ function paintEditorSig() {
   if (!show) return;
   setSigMask(editorSigEl, sig, editorStamp && editorStamp.color ? editorStamp.color : stampCfg.color);
   editorSigEl.dataset.pos = editorSig.pos;
+  editorSigEl.style.setProperty("--sig-scale", String(editorSig.scale || 1));
   let shift = 0;
   if (editorStamp && editorStamp.on && editorStamp.pos === editorSig.pos && editorStampEl) {
     shift = (editorStampEl.offsetHeight || 0) + 8;
@@ -4024,6 +4033,8 @@ function renderEditorSigUI() {
     renderEditorSigUI();
     paintEditorStamp();
   });
+  if (edSigScale) edSigScale.value = String(editorSig.scale || 1);
+  if (edSigScaleVal) edSigScaleVal.textContent = `${(editorSig.scale || 1).toFixed(1)}×`;
   if (edSigHint) {
     edSigHint.textContent = signatures.length
       ? "The signature uses the same colour as the date."
@@ -4239,7 +4250,7 @@ function drawEditorSignature(ctx, w, h, stamp) {
     ctx,
     w,
     h,
-    { id: editorSig.id, pos: editorSig.pos, color: (ds && ds.color) || stampCfg.color },
+    { id: editorSig.id, pos: editorSig.pos, scale: editorSig.scale || 1, color: (ds && ds.color) || stampCfg.color },
     false,
     avoid
   );
@@ -5103,6 +5114,24 @@ if (edSigToggle) {
   });
 }
 
+if (sigScale) {
+  sigScale.addEventListener("input", () => {
+    sigCfg.scale = clamp(parseFloat(sigScale.value) || 1, 0.5, 2);
+    saveSigState();
+    if (sigScaleVal) sigScaleVal.textContent = `${sigCfg.scale.toFixed(1)}×`;
+    paintSigPreview();
+  });
+}
+
+if (edSigScale) {
+  edSigScale.addEventListener("input", () => {
+    if (!editorSig) return;
+    editorSig.scale = clamp(parseFloat(edSigScale.value) || 1, 0.5, 2);
+    if (edSigScaleVal) edSigScaleVal.textContent = `${editorSig.scale.toFixed(1)}×`;
+    paintEditorStamp();
+  });
+}
+
 // The date and time pattern is saved as you type. The stamp shows the result
 // at once, on one line or on two.
 dateFmtInput.addEventListener("input", () => {
@@ -5632,6 +5661,7 @@ function setDeviceLandscape(land) {
   deviceLandscape = land;
   document.body.classList.toggle("device-landscape", deviceLandscape);
   applyPreviewFilter();
+  paintSigPreview();
 }
 
 function updateOrientationFromSensors() {
@@ -5707,6 +5737,7 @@ try {
   // keep the default spot
 }
 if (!STAMP_POS.some((p) => p.id === sigCfg.pos)) sigCfg.pos = "bl";
+sigCfg.scale = clamp(parseFloat(sigCfg.scale) || 1, 0.5, 2);
 loadAllSigImages();
 savedFmts = loadSavedFmts();
 applyStampCfg();
