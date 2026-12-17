@@ -354,6 +354,7 @@
         </div>
         <div class="chips" id="videoFpsChips"></div>
       </div>
+      <p class="fine" id="capNote">Start the camera to see its sizes.</p>
       <div class="row row-stack" id="apkRow">
         <div class="row-text">
           <div class="row-title">Android app</div>
@@ -361,9 +362,122 @@
         </div>
         <a class="primary-btn" id="apkLink" href="download/vintage-cam.apk" download="nostacam.apk">Download APK</a>
       </div>
-      <p class="fine" id="capNote">Start the camera to see its sizes.</p>
+      <div class="set-section casino-section ed-casino" id="casinoSection">
+        <div class="set-section-head">
+          <span class="set-section-title">Casino</span>
+          <span class="set-section-sub">Play fake-money games for fun. No real money is used or won.</span>
+        </div>
+        <div class="casino-head">
+          <div class="casino-wallet" id="casinoWallet">
+            <span class="casino-chip-icon" aria-hidden="true"></span>
+            <div class="casino-wallet-text">
+              <span class="casino-wallet-label">Fake balance</span>
+              <strong id="casinoBalance">1,000</strong>
+            </div>
+          </div>
+          <div class="casino-head-btns">
+            <button class="casino-mini" id="casinoSoundBtn" type="button" aria-pressed="true">Sound on</button>
+            <button class="casino-mini casino-refill" id="casinoRefillBtn" type="button">Free chips</button>
+          </div>
+        </div>
+        <div class="casino-games" role="tablist" aria-label="Casino games">
+          <button class="casino-game-tab active" id="cgTabSlots" type="button" role="tab" aria-selected="true">Slots</button>
+          <button class="casino-game-tab" id="cgTabRoulette" type="button" role="tab" aria-selected="false">Roulette</button>
+          <button class="casino-game-tab" id="cgTabFlip" type="button" role="tab" aria-selected="false">Coin flip</button>
+          <button class="casino-game-tab" id="cgTabBlackjack" type="button" role="tab" aria-selected="false">Blackjack</button>
+          <button class="casino-game-tab" id="cgTabDice" type="button" role="tab" aria-selected="false">Dice</button>
+        </div>
+        <div class="casino-stage" id="cgStage">
+          <div class="casino-burst" id="casinoBurst" aria-hidden="true"></div>
+          <div class="casino-game-panel" id="cgSlots" role="tabpanel">
+            <div class="slot-marquee"><span id="slotBanner">LUCKY REELS</span></div>
+            <div class="slot-machine" id="slotMachine">
+              <div class="slot-window">
+                <div class="slot-payline" aria-hidden="true"></div>
+                <div class="slot-reel"><div class="slot-strip" id="slotReel0"></div></div>
+                <div class="slot-reel"><div class="slot-strip" id="slotReel1"></div></div>
+                <div class="slot-reel"><div class="slot-strip" id="slotReel2"></div></div>
+              </div>
+            </div>
+            <p class="slot-paytable">7 7 7 ×77 · BAR ×30 · ★ ×15 · ◆ ×10 · ♥ ×6 · two 7s ×2 · N is wild</p>
+            <p class="slot-result" id="slotResult" aria-live="polite">Place your bet and spin!</p>
+          </div>
+          <div class="casino-game-panel" id="cgRoulette" role="tabpanel" hidden>
+            <div class="roulette-top">
+              <canvas class="roulette-wheel" id="rouletteWheel" width="360" height="360" aria-label="Roulette wheel"></canvas>
+              <div class="roulette-info">
+                <span class="roulette-result-label">Last number</span>
+                <span class="roulette-result" id="rouletteResult">–</span>
+                <span class="roulette-msg" id="rouletteMsg" aria-live="polite">Pick a bet, then spin.</span>
+              </div>
+            </div>
+            <div class="roulette-table" id="rouletteTable" role="group" aria-label="Roulette numbers"></div>
+            <div class="roulette-outside" id="rouletteOutside" role="group" aria-label="Outside bets"></div>
+          </div>
+          <div class="casino-game-panel" id="cgFlip" role="tabpanel" hidden>
+            <div class="flip-stage">
+              <div class="flip-coin" id="flipCoin" aria-hidden="true">
+                <div class="flip-face flip-heads"><span>N</span><small>HEADS</small></div>
+                <div class="flip-face flip-tails"><span>7</span><small>TAILS</small></div>
+              </div>
+              <div class="flip-side">
+                <span class="ed-group-label">Pick a side</span>
+                <div class="chips flip-choice" id="flipChoice">
+                  <button class="chip active" type="button" data-side="heads">Heads</button>
+                  <button class="chip" type="button" data-side="tails">Tails</button>
+                </div>
+                <p class="flip-result" id="flipResult" aria-live="polite">Win 2× your bet on a coin flip.</p>
+              </div>
+            </div>
+          </div>
+          <div class="casino-game-panel" id="cgBlackjack" role="tabpanel" hidden>
+            <div class="bj-table">
+              <div class="bj-row">
+                <span class="bj-label">Dealer <b id="bjDealerScore">–</b></span>
+                <div class="bj-hand" id="bjDealerHand"></div>
+              </div>
+              <div class="bj-row">
+                <span class="bj-label">You <b id="bjPlayerScore">–</b></span>
+                <div class="bj-hand" id="bjPlayerHand"></div>
+              </div>
+            </div>
+            <div class="bj-actions">
+              <button class="bj-btn" id="bjHitBtn" type="button" disabled>Hit</button>
+              <button class="bj-btn" id="bjStandBtn" type="button" disabled>Stand</button>
+            </div>
+            <p class="bj-result" id="bjResult" aria-live="polite">Place your bet, then deal. Blackjack pays 3 to 2.</p>
+          </div>
+          <div class="casino-game-panel" id="cgDice" role="tabpanel" hidden>
+            <div class="dice-stage">
+              <div class="dice-row">
+                <div class="dice" id="diceOne"></div>
+                <div class="dice" id="diceTwo"></div>
+              </div>
+              <div class="dice-total">Total<strong id="diceTotal">–</strong></div>
+            </div>
+            <div class="dice-picks" id="dicePicks" role="group" aria-label="Dice bets">
+              <button class="dice-pick" type="button" data-pick="low">Low 2–6 <small>1:1</small></button>
+              <button class="dice-pick" type="button" data-pick="seven">Seven <small>4:1</small></button>
+              <button class="dice-pick active" type="button" data-pick="high">High 8–12 <small>1:1</small></button>
+              <button class="dice-pick" type="button" data-pick="doubles">Doubles <small>5:1</small></button>
+            </div>
+            <p class="dice-result" id="diceResult" aria-live="polite">Pick a bet, then roll!</p>
+          </div>
+        </div>
+        <div class="casino-betbar">
+          <span class="casino-bet-label">Bet</span>
+          <div class="chips casino-bets" id="casinoBets">
+            <button class="chip" type="button" data-bet="10">10</button>
+            <button class="chip active" type="button" data-bet="25">25</button>
+            <button class="chip" type="button" data-bet="50">50</button>
+            <button class="chip" type="button" data-bet="100">100</button>
+            <button class="chip" type="button" data-bet="250">250</button>
+          </div>
+          <button class="casino-play-btn" id="casinoPlayBtn" type="button">Spin</button>
+        </div>
+      </div>
     </div>
-          <p class="fine version">Nostacam 1.8.8</p>
+          <p class="fine version">Nostacam 1.9.3</p>
   </section>
 
   <div class="modal" id="galleryModal" hidden>

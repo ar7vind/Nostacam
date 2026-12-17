@@ -4133,11 +4133,8 @@ function showEditorTab(which) {
     edTabDate.classList.toggle("active", date);
     edTabDate.setAttribute("aria-selected", String(date));
   }
-  if (date) {
-    renderEditorDateUI();
-  } else {
-    paintEditorStamp();
-  }
+  if (date) renderEditorDateUI();
+  else paintEditorStamp();
 }
 
 function paintEditorPreview() {
@@ -5000,6 +4997,7 @@ settingsBtn.addEventListener("click", () => {
   updateQualityUI();
   updateMicRow();
   openSheet(settingsSheet);
+  casinoEnter();
 });
 $("closeFilters").addEventListener("click", () => closeSheet(filterSheet));
 $("closeMaker").addEventListener("click", () => closeMaker(true));
@@ -5791,14 +5789,6 @@ flashBtn.classList.toggle("on", flashOn);
 flashBtn.setAttribute("aria-pressed", String(flashOn));
 if (!isNative) autoSaveSub.textContent = "Every photo and video downloads straight away.";
 
-const apkRow = document.getElementById("apkRow");
-if (isNative && apkRow) apkRow.hidden = true;
-if (!isNative && apkRow) {
-  fetch("download/vintage-cam.apk", { method: "HEAD" })
-    .then((r) => { if (!r.ok) apkRow.hidden = true; })
-    .catch(() => { apkRow.hidden = true; });
-}
-
 let savedPresetId = null;
 try {
   savedPresetId = localStorage.getItem(PRESET_KEY);
@@ -5825,5 +5815,1259 @@ if (isNative) saveHint.textContent = "Save puts the file straight in your phone 
 if (!isNative && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+/* ---------- editor casino: fake-money games for fun ---------- */
+
+const CASINO_KEY = "vc.casino";
+const CASINO_REFILL_AT = 100;
+const CASINO_REFILL_AMOUNT = 500;
+// Higher bets unlock when the highest fake balance reaches the listed amount.
+const CASINO_BET_TIERS = [
+  { v: 10, at: 0 },
+  { v: 25, at: 0 },
+  { v: 50, at: 0 },
+  { v: 100, at: 0 },
+  { v: 250, at: 0 },
+  { v: 500, at: 1500 },
+  { v: 1000, at: 3000 },
+  { v: 2500, at: 7500 },
+  { v: 5000, at: 15000 },
+  { v: 10000, at: 30000 },
+  { v: 25000, at: 75000 },
+  { v: 50000, at: 150000 },
+  { v: 100000, at: 300000 },
+];
+const CASINO_BETS = CASINO_BET_TIERS.map((t) => t.v);
+const casinoState = { balance: 1000, bet: 25, sound: true, best: 1000 };
+
+function casinoTierUnlocked(tier) {
+  return casinoState.best >= tier.at;
+}
+
+function casinoTierFor(v) {
+  return CASINO_BET_TIERS.find((t) => t.v === v) || null;
+}
+
+function casinoUnlockedTiers() {
+  return CASINO_BET_TIERS.filter(casinoTierUnlocked);
+}
+
+function loadCasinoState() {
+  try {
+    const raw = localStorage.getItem(CASINO_KEY);
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    if (!o || typeof o !== "object") return;
+    if (Number.isFinite(o.balance)) casinoState.balance = Math.max(0, Math.floor(o.balance));
+    if (Number.isFinite(o.best)) casinoState.best = Math.max(0, Math.floor(o.best));
+    if (casinoState.best < casinoState.balance) casinoState.best = casinoState.balance;
+    const tier = casinoTierFor(o.bet);
+    if (tier && casinoTierUnlocked(tier)) casinoState.bet = o.bet;
+    if (typeof o.sound === "boolean") casinoState.sound = o.sound;
+  } catch (e) {
+    // keep the starting fake balance
+  }
+}
+
+function saveCasinoState() {
+  try {
+    localStorage.setItem(CASINO_KEY, JSON.stringify(casinoState));
+  } catch (e) {
+    // ignore
+  }
+}
+
+const casinoWalletEl = $("casinoWallet");
+const casinoBalanceEl = $("casinoBalance");
+const casinoSoundBtn = $("casinoSoundBtn");
+const casinoRefillBtn = $("casinoRefillBtn");
+const casinoPlayBtn = $("casinoPlayBtn");
+const casinoBetsEl = $("casinoBets");
+const casinoBurstEl = $("casinoBurst");
+const cgTabSlots = $("cgTabSlots");
+const cgTabRoulette = $("cgTabRoulette");
+const cgTabFlip = $("cgTabFlip");
+const slotBannerEl = $("slotBanner");
+const slotMachineEl = $("slotMachine");
+const slotResultEl = $("slotResult");
+const slotReelEls = [$("slotReel0"), $("slotReel1"), $("slotReel2")];
+const rouletteWheelEl = $("rouletteWheel");
+const rouletteResultEl = $("rouletteResult");
+const rouletteMsgEl = $("rouletteMsg");
+const rouletteTableEl = $("rouletteTable");
+const rouletteOutsideEl = $("rouletteOutside");
+const flipCoinEl = $("flipCoin");
+const flipChoiceEl = $("flipChoice");
+const flipResultEl = $("flipResult");
+const cgTabBlackjack = $("cgTabBlackjack");
+const cgTabDice = $("cgTabDice");
+const bjDealerHandEl = $("bjDealerHand");
+const bjPlayerHandEl = $("bjPlayerHand");
+const bjDealerScoreEl = $("bjDealerScore");
+const bjPlayerScoreEl = $("bjPlayerScore");
+const bjHitBtn = $("bjHitBtn");
+const bjStandBtn = $("bjStandBtn");
+const bjResultEl = $("bjResult");
+const diceOneEl = $("diceOne");
+const diceTwoEl = $("diceTwo");
+const diceTotalEl = $("diceTotal");
+const diceResultEl = $("diceResult");
+const dicePicksEl = $("dicePicks");
+
+let casinoGame = "slots";
+let casinoBusy = false;
+let casinoBet = casinoState.bet;
+let casinoBalanceRaf = 0;
+let slotTickTimer = 0;
+let casinoAudioCtx = null;
+let slotBannerTimer = 0;
+let flipTimer = 0;
+let bjTimer = 0;
+let diceTickTimer = 0;
+let diceDoneTimer = 0;
+
+/* sounds, made in the browser so the game works offline */
+function casinoTone(freq, dur, type, vol, when, slideTo) {
+  if (!casinoState.sound) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!casinoAudioCtx) casinoAudioCtx = new AC();
+    if (casinoAudioCtx.state === "suspended") casinoAudioCtx.resume();
+    const ctx = casinoAudioCtx;
+    const t = ctx.currentTime + (when || 0);
+    const d = Math.max(0.02, dur || 0.1);
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type || "sine";
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + d);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol || 0.05), t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    o.stop(t + d + 0.04);
+  } catch (e) {
+    // sound is a bonus
+  }
+}
+
+function casinoClick() {
+  casinoTone(620, 0.05, "square", 0.025);
+}
+
+function casinoWinSound(big) {
+  const notes = big
+    ? [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093]
+    : [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((f, i) => {
+    casinoTone(f, big ? 0.22 : 0.16, "triangle", 0.07, i * 0.09);
+    casinoTone(f * 2, 0.12, "sine", 0.022, i * 0.09);
+  });
+  if (big) {
+    for (let i = 0; i < 8; i++) casinoTone(1400 + Math.random() * 700, 0.18, "sine", 0.04, 0.75 + i * 0.11);
+  }
+}
+
+function casinoLoseSound() {
+  casinoTone(200, 0.26, "sawtooth", 0.032, 0, 120);
+  casinoTone(150, 0.34, "sine", 0.028, 0.08, 90);
+}
+
+/* fake balance, saved on the device */
+function casinoFmt(n) {
+  return Math.round(n).toLocaleString("en-US");
+}
+
+function paintCasinoBalance(v) {
+  if (casinoBalanceEl) casinoBalanceEl.textContent = casinoFmt(v);
+}
+
+function casinoPopBalance() {
+  if (!casinoBalanceEl) return;
+  casinoBalanceEl.classList.remove("pop");
+  void casinoBalanceEl.offsetWidth;
+  casinoBalanceEl.classList.add("pop");
+  setTimeout(() => casinoBalanceEl.classList.remove("pop"), 220);
+}
+
+function casinoTrackBest() {
+  if (casinoState.balance <= casinoState.best) return;
+  const before = casinoUnlockedTiers().length;
+  casinoState.best = casinoState.balance;
+  const unlocked = casinoUnlockedTiers();
+  saveCasinoState();
+  renderCasinoBets();
+  if (unlocked.length > before) {
+    const newest = unlocked[unlocked.length - 1];
+    toast(`New bet unlocked: ${casinoFmt(newest.v)}!`);
+    casinoWinSound(false);
+  }
+}
+
+function changeCasinoBalance(delta, animate) {
+  const from = casinoState.balance;
+  const to = Math.max(0, Math.round(casinoState.balance + delta));
+  casinoState.balance = to;
+  saveCasinoState();
+  casinoTrackBest();
+  cancelAnimationFrame(casinoBalanceRaf);
+  if (!animate || Math.abs(to - from) < 1) {
+    paintCasinoBalance(to);
+    return;
+  }
+  const t0 = performance.now();
+  const dur = Math.min(900, 380 + Math.abs(to - from) * 0.9);
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const e = 1 - Math.pow(1 - p, 3);
+    paintCasinoBalance(from + (to - from) * e);
+    if (p < 1) casinoBalanceRaf = requestAnimationFrame(step);
+    else paintCasinoBalance(to);
+  };
+  casinoBalanceRaf = requestAnimationFrame(step);
+}
+
+function shuffleWallet() {
+  if (!casinoWalletEl) return;
+  casinoWalletEl.classList.remove("shake");
+  void casinoWalletEl.offsetWidth;
+  casinoWalletEl.classList.add("shake");
+  setTimeout(() => casinoWalletEl.classList.remove("shake"), 360);
+}
+
+function casinoCanBet(msgEl) {
+  if (casinoBet <= casinoState.balance) return true;
+  if (msgEl) {
+    msgEl.classList.remove("win", "lose");
+    msgEl.textContent = "Not enough fake chips. Tap Free chips.";
+  }
+  shuffleWallet();
+  casinoLoseSound();
+  return false;
+}
+
+function casinoBurst(count) {
+  if (!casinoBurstEl) return;
+  for (let i = 0; i < count; i++) {
+    const c = document.createElement("span");
+    c.className = "casino-coin-fx";
+    c.style.setProperty("--x", (8 + Math.random() * 84).toFixed(1) + "%");
+    c.style.setProperty("--dx", ((Math.random() - 0.5) * 170).toFixed(0) + "px");
+    c.style.setProperty("--rot", ((Math.random() * 900 - 450)).toFixed(0) + "deg");
+    c.style.setProperty("--dur", (750 + Math.random() * 800).toFixed(0) + "ms");
+    c.style.animationDelay = (Math.random() * 140).toFixed(0) + "ms";
+    casinoBurstEl.appendChild(c);
+    setTimeout(() => c.remove(), 1900);
+  }
+}
+
+function updateCasinoSoundUI() {
+  if (!casinoSoundBtn) return;
+  casinoSoundBtn.textContent = casinoState.sound ? "Sound on" : "Sound off";
+  casinoSoundBtn.setAttribute("aria-pressed", String(casinoState.sound));
+}
+
+function casinoRefill() {
+  if (casinoState.balance >= CASINO_REFILL_AT) {
+    toast("Free chips unlock when your fake balance is under 100");
+    return;
+  }
+  changeCasinoBalance(CASINO_REFILL_AMOUNT, true);
+  casinoPopBalance();
+  casinoWinSound(false);
+  casinoBurst(24);
+  toast("+500 free fake chips");
+}
+
+/* the bet buttons are shared by all five games */
+function paintCasinoBets() {
+  if (!casinoBetsEl) return;
+  casinoBetsEl.querySelectorAll(".chip").forEach((b) => {
+    const locked = b.dataset.locked === "1";
+    const v = Number(b.dataset.bet);
+    b.classList.toggle("active", !locked && v === casinoBet);
+    b.disabled = casinoBusy || locked;
+  });
+}
+
+function renderCasinoBets() {
+  if (!casinoBetsEl) return;
+  const tiers = casinoUnlockedTiers();
+  const next = CASINO_BET_TIERS.find((t) => !casinoTierUnlocked(t));
+  let html = tiers
+    .map((t) => `<button class="chip" type="button" data-bet="${t.v}">${casinoFmt(t.v)}</button>`)
+    .join("");
+  if (next) {
+    html += `<button class="chip chip-locked" type="button" data-bet="${next.v}" data-locked="1" disabled title="Unlocks at ${casinoFmt(next.at)} fake chips">🔒 ${casinoFmt(next.v)}</button>`;
+  }
+  casinoBetsEl.innerHTML = html;
+  paintCasinoBets();
+}
+
+function casinoPlayLabel(game) {
+  return game === "flip" ? "Flip" : game === "blackjack" ? "Deal" : game === "dice" ? "Roll" : "Spin";
+}
+
+function setCasinoBusy(busy) {
+  casinoBusy = busy;
+  if (casinoPlayBtn) {
+    casinoPlayBtn.disabled = busy;
+    if (!busy) casinoPlayBtn.textContent = casinoPlayLabel(casinoGame);
+  }
+  paintCasinoBets();
+}
+
+function setCasinoGame(game) {
+  if (casinoBusy) return;
+  casinoGame = game;
+  const map = {
+    slots: ["cgSlots", "cgTabSlots"],
+    roulette: ["cgRoulette", "cgTabRoulette"],
+    flip: ["cgFlip", "cgTabFlip"],
+    blackjack: ["cgBlackjack", "cgTabBlackjack"],
+    dice: ["cgDice", "cgTabDice"],
+  };
+  Object.keys(map).forEach((key) => {
+    const panel = $(map[key][0]);
+    const tab = $(map[key][1]);
+    const on = key === game;
+    if (panel) panel.hidden = !on;
+    if (tab) {
+      tab.classList.toggle("active", on);
+      tab.setAttribute("aria-selected", String(on));
+    }
+  });
+  if (casinoPlayBtn) casinoPlayBtn.textContent = casinoPlayLabel(game);
+  if (game === "roulette") drawRouletteWheel(rouletteRot, rouletteBallAngle, rouletteBallRadius);
+  casinoClick();
+}
+
+function casinoEnter() {
+  paintCasinoBalance(casinoState.balance);
+  renderCasinoBets();
+  updateCasinoSoundUI();
+  if (casinoGame === "roulette") drawRouletteWheel(rouletteRot, rouletteBallAngle, rouletteBallRadius);
+}
+
+function casinoPlay() {
+  if (casinoBusy) return;
+  if (casinoGame === "roulette") rouletteSpin();
+  else if (casinoGame === "flip") casinoFlip();
+  else if (casinoGame === "blackjack") bjDeal();
+  else if (casinoGame === "dice") diceRoll();
+  else slotSpin();
+}
+
+/* ---------- slots ---------- */
+
+const CASINO_SLOT_CELL = 44;
+const CASINO_SLOT_SYMBOLS = [
+  { id: "seven", label: "7", weight: 1, pay: 77, cls: "s-seven" },
+  { id: "bar", label: "BAR", weight: 2, pay: 30, cls: "s-bar" },
+  { id: "star", label: "★", weight: 3, pay: 15, cls: "s-star" },
+  { id: "diamond", label: "◆", weight: 4, pay: 10, cls: "s-diamond" },
+  { id: "heart", label: "♥", weight: 5, pay: 6, cls: "s-heart" },
+  { id: "wild", label: "N", weight: 2, pay: 0, cls: "s-wild" },
+];
+const CASINO_SLOT_TOTAL_WEIGHT = CASINO_SLOT_SYMBOLS.reduce((a, s) => a + s.weight, 0);
+
+function slotPickSymbol() {
+  let r = Math.random() * CASINO_SLOT_TOTAL_WEIGHT;
+  for (const s of CASINO_SLOT_SYMBOLS) {
+    r -= s.weight;
+    if (r < 0) return s.id;
+  }
+  return "heart";
+}
+
+function slotSymbol(id) {
+  return CASINO_SLOT_SYMBOLS.find((s) => s.id === id) || CASINO_SLOT_SYMBOLS[4];
+}
+
+function slotCellHtml(id) {
+  const s = slotSymbol(id);
+  return `<div class="slot-cell"><span class="slot-sym ${s.cls}">${s.label}</span></div>`;
+}
+
+function initSlotReels() {
+  slotReelEls.forEach((strip) => {
+    if (!strip || strip.children.length) return;
+    strip.innerHTML = [slotPickSymbol(), slotPickSymbol(), slotPickSymbol()].map(slotCellHtml).join("");
+    strip.style.transform = "translateY(0px)";
+  });
+}
+
+function slotTriplePay(id) {
+  const s = slotSymbol(id);
+  if (!s || !s.pay) return null;
+  return {
+    mult: s.pay,
+    label: s.pay >= 50 ? "7 7 7 JACKPOT" : `${s.label} ${s.label} ${s.label} win`,
+  };
+}
+
+function evaluateSlots(syms) {
+  const wilds = syms.filter((s) => s === "wild").length;
+  const non = syms.filter((s) => s !== "wild");
+  if (wilds === 3) return { mult: 77, label: "Triple wild jackpot" };
+  if (wilds === 2) return { mult: 5, label: "Two wilds" };
+  if (wilds === 1) {
+    if (non[0] === non[1]) return slotTriplePay(non[0]);
+    if (non.includes("seven")) return { mult: 2, label: "Wild pair of 7s" };
+    return null;
+  }
+  if (syms[0] === syms[1] && syms[1] === syms[2]) return slotTriplePay(syms[0]);
+  if (syms.filter((s) => s === "seven").length === 2) return { mult: 2, label: "Two 7s" };
+  return null;
+}
+
+function animateSlotReel(strip, targetId, delay, duration, onStop) {
+  if (!strip) {
+    setTimeout(onStop, delay + duration);
+    return;
+  }
+  const N = 25;
+  const cells = [];
+  for (let i = 0; i < N - 3; i++) cells.push(slotPickSymbol());
+  cells.push(slotPickSymbol(), targetId, slotPickSymbol());
+  strip.innerHTML = cells.map(slotCellHtml).join("");
+  strip.classList.add("spinning");
+  const targetY = -(N - 3) * CASINO_SLOT_CELL;
+  const start = performance.now() + delay;
+  const step = (now) => {
+    if (now < start) {
+      requestAnimationFrame(step);
+      return;
+    }
+    const p = Math.min(1, (now - start) / duration);
+    const e = 1 - Math.pow(1 - p, 3.4);
+    strip.style.transform = `translateY(${(targetY * e).toFixed(2)}px)`;
+    if (p < 1) {
+      requestAnimationFrame(step);
+      return;
+    }
+    const b0 = performance.now();
+    const bounce = (t) => {
+      const q = Math.min(1, (t - b0) / 220);
+      const off = Math.sin(q * Math.PI * 2) * (1 - q) * 4;
+      strip.style.transform = `translateY(${(targetY + off).toFixed(2)}px)`;
+      if (q < 1) {
+        requestAnimationFrame(bounce);
+      } else {
+        strip.classList.remove("spinning");
+        strip.style.transform = `translateY(${targetY}px)`;
+        if (onStop) onStop();
+      }
+    };
+    requestAnimationFrame(bounce);
+  };
+  requestAnimationFrame(step);
+}
+
+function finishSlotSpin(syms, bet) {
+  clearInterval(slotTickTimer);
+  slotTickTimer = 0;
+  const win = evaluateSlots(syms);
+  if (win && win.mult > 0) {
+    const payout = bet * win.mult;
+    changeCasinoBalance(payout, true);
+    casinoPopBalance();
+    if (slotResultEl) {
+      slotResultEl.className = "slot-result win";
+      slotResultEl.textContent = `${win.label}! +${casinoFmt(payout)} fake chips`;
+    }
+    if (slotBannerEl) {
+      slotBannerEl.textContent = win.mult >= 50 ? "★ JACKPOT ★" : "WINNER!";
+      slotBannerEl.parentElement.classList.add("win");
+    }
+    if (slotMachineEl) {
+      slotMachineEl.classList.remove("win", "jackpot");
+      void slotMachineEl.offsetWidth;
+      slotMachineEl.classList.add("win");
+      if (win.mult >= 50) slotMachineEl.classList.add("jackpot");
+    }
+    casinoWinSound(win.mult >= 50);
+    casinoBurst(win.mult >= 50 ? 46 : Math.min(34, 14 + Math.round(win.mult / 3)));
+    toast(`Slots: won ${casinoFmt(payout)} fake chips!`);
+  } else {
+    if (slotResultEl) {
+      slotResultEl.className = "slot-result lose";
+      slotResultEl.textContent = "No win this time. Spin again!";
+    }
+    if (slotBannerEl) {
+      slotBannerEl.textContent = "LUCKY REELS";
+      slotBannerEl.parentElement.classList.remove("win");
+    }
+    if (slotMachineEl) slotMachineEl.classList.remove("win", "jackpot");
+    casinoLoseSound();
+  }
+  clearTimeout(slotBannerTimer);
+  slotBannerTimer = setTimeout(() => {
+    if (casinoGame !== "slots" || casinoBusy) return;
+    if (slotBannerEl && slotResultEl && slotResultEl.classList.contains("win")) {
+      slotBannerEl.textContent = "LUCKY REELS";
+      slotBannerEl.parentElement.classList.remove("win");
+      if (slotMachineEl) slotMachineEl.classList.remove("win", "jackpot");
+    }
+  }, 3200);
+  setCasinoBusy(false);
+}
+
+function slotSpin() {
+  if (casinoBusy) return;
+  if (!casinoCanBet(slotResultEl)) return;
+  const bet = casinoBet;
+  setCasinoBusy(true);
+  changeCasinoBalance(-bet, false);
+  if (slotResultEl) {
+    slotResultEl.className = "slot-result";
+    slotResultEl.textContent = "Spinning…";
+  }
+  if (slotBannerEl) {
+    slotBannerEl.textContent = "GOOD LUCK";
+    slotBannerEl.parentElement.classList.remove("win");
+  }
+  if (slotMachineEl) slotMachineEl.classList.remove("win", "jackpot");
+  const finalSyms = [slotPickSymbol(), slotPickSymbol(), slotPickSymbol()];
+  casinoTone(260, 0.3, "sawtooth", 0.035, 0, 640);
+  let stopped = 0;
+  clearInterval(slotTickTimer);
+  slotTickTimer = setInterval(() => {
+    if (!casinoBusy) {
+      clearInterval(slotTickTimer);
+      slotTickTimer = 0;
+      return;
+    }
+    casinoTone(900 + Math.random() * 420, 0.02, "square", 0.012);
+  }, 70);
+  slotReelEls.forEach((strip, i) => {
+    animateSlotReel(strip, finalSyms[i], i * 120, 950 + i * 330, () => {
+      casinoTone(180 + i * 24, 0.09, "square", 0.06);
+      stopped += 1;
+      if (stopped === 3) finishSlotSpin(finalSyms, bet);
+    });
+  });
+}
+
+/* ---------- roulette ---------- */
+
+const ROULETTE_ORDER = [
+  0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26,
+];
+const ROULETTE_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const rouletteNumEls = new Map();
+const rouletteOutEls = new Map();
+const ROULETTE_OUTS = [
+  { id: "red", label: "Red", dot: "red" },
+  { id: "black", label: "Black", dot: "black" },
+  { id: "odd", label: "Odd" },
+  { id: "even", label: "Even" },
+  { id: "low", label: "1–18" },
+  { id: "high", label: "19–36" },
+];
+let roulettePick = { kind: "out", value: "red" };
+let rouletteRot = 0;
+let rouletteBallAngle = -Math.PI / 2 + 0.3;
+let rouletteBallRadius = null;
+
+function rouletteColor(n) {
+  if (n === 0) return "green";
+  return ROULETTE_RED.has(n) ? "red" : "black";
+}
+
+function roulettePickLabel(pick) {
+  if (!pick) return "";
+  if (pick.kind === "num") return `Number ${pick.value} (pays 35 to 1)`;
+  const names = { red: "Red", black: "Black", odd: "Odd", even: "Even", low: "1 to 18", high: "19 to 36" };
+  return `${names[pick.value] || pick.value} (pays 1 to 1)`;
+}
+
+function setRoulettePick(pick) {
+  roulettePick = pick;
+  rouletteNumEls.forEach((el, n) => {
+    el.classList.toggle("sel", pick.kind === "num" && pick.value === n);
+  });
+  rouletteOutEls.forEach((el, id) => {
+    el.classList.toggle("sel", pick.kind === "out" && pick.value === id);
+  });
+  if (rouletteMsgEl) rouletteMsgEl.textContent = `Bet: ${roulettePickLabel(pick)}`;
+}
+
+function buildRouletteTable() {
+  if (!rouletteTableEl || !rouletteOutsideEl) return;
+  rouletteTableEl.innerHTML = "";
+  rouletteOutsideEl.innerHTML = "";
+  rouletteNumEls.clear();
+  rouletteOutEls.clear();
+  for (let n = 0; n <= 36; n++) {
+    const color = rouletteColor(n);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `roulette-num ${color}`;
+    b.dataset.num = String(n);
+    b.textContent = String(n);
+    b.setAttribute("aria-label", `Number ${n}, ${color}`);
+    b.addEventListener("click", () => {
+      if (casinoBusy) return;
+      setRoulettePick({ kind: "num", value: n });
+      casinoClick();
+    });
+    rouletteTableEl.appendChild(b);
+    rouletteNumEls.set(n, b);
+  }
+  ROULETTE_OUTS.forEach((o) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "roulette-out";
+    b.dataset.out = o.id;
+    b.innerHTML = (o.dot ? `<span class="roulette-dot ${o.dot}"></span>` : "") + `<span>${o.label}</span>`;
+    b.addEventListener("click", () => {
+      if (casinoBusy) return;
+      setRoulettePick({ kind: "out", value: o.id });
+      casinoClick();
+    });
+    rouletteOutsideEl.appendChild(b);
+    rouletteOutEls.set(o.id, b);
+  });
+  setRoulettePick(roulettePick);
+}
+
+function drawRouletteWheel(rot, ballAngle, ballRadius) {
+  const cv = rouletteWheelEl;
+  if (!cv) return;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  const size = cv.width;
+  const c = size / 2;
+  const R = c * 0.8;
+  const pocket = (Math.PI * 2) / 37;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.translate(c, c);
+
+  // wooden rim
+  const rim = ctx.createLinearGradient(-c, -c, c, c);
+  rim.addColorStop(0, "#ffe6a3");
+  rim.addColorStop(0.3, "#b37a22");
+  rim.addColorStop(0.55, "#f0c060");
+  rim.addColorStop(0.8, "#7a4c0e");
+  rim.addColorStop(1, "#4a2a05");
+  ctx.beginPath();
+  ctx.arc(0, 0, c * 0.98, 0, Math.PI * 2);
+  ctx.fillStyle = rim;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, c * 0.9, 0, Math.PI * 2);
+  ctx.fillStyle = "#170c06";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, c * 0.875, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(255, 220, 150, 0.22)";
+  ctx.lineWidth = c * 0.035;
+  ctx.stroke();
+
+  // pockets and numbers, turning with the wheel
+  ctx.save();
+  ctx.rotate(rot);
+  for (let i = 0; i < 37; i++) {
+    const num = ROULETTE_ORDER[i];
+    const a = i * pocket;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, a - pocket / 2, a + pocket / 2);
+    ctx.closePath();
+    ctx.fillStyle = num === 0 ? "#1f8a4c" : ROULETTE_RED.has(num) ? "#b3271d" : "#151210";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 214, 130, 0.55)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.save();
+    ctx.rotate(a);
+    ctx.translate(R * 0.8, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = "#fff6e0";
+    ctx.font = "bold 15px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(num), 0, 0);
+    ctx.restore();
+  }
+  // center cone
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.56, 0, Math.PI * 2);
+  ctx.fillStyle = "#3a210c";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 214, 130, 0.6)";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.32, 0, Math.PI * 2);
+  const hub = ctx.createRadialGradient(-R * 0.1, -R * 0.1, 2, 0, 0, R * 0.32);
+  hub.addColorStop(0, "#fff3c8");
+  hub.addColorStop(0.5, "#d9a441");
+  hub.addColorStop(1, "#6b3f0c");
+  ctx.fillStyle = hub;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, R * 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = "#4a2c08";
+  ctx.fill();
+  ctx.restore();
+
+  // little white ball
+  if (ballRadius != null && isFinite(ballAngle)) {
+    const bx = Math.cos(ballAngle) * ballRadius;
+    const by = Math.sin(ballAngle) * ballRadius;
+    ctx.beginPath();
+    ctx.arc(bx, by, c * 0.036, 0, Math.PI * 2);
+    ctx.fillStyle = "#fffaf0";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(90, 60, 20, 0.5)";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // gold pointer at the top
+  ctx.beginPath();
+  ctx.moveTo(0, -c * 0.905);
+  ctx.lineTo(-c * 0.06, -c * 0.985);
+  ctx.lineTo(c * 0.06, -c * 0.985);
+  ctx.closePath();
+  ctx.fillStyle = "#ffe6a3";
+  ctx.fill();
+  ctx.strokeStyle = "#6b3f0c";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function rouletteWinMult(winNum, pick) {
+  if (pick.kind === "num") return pick.value === winNum ? 36 : 0;
+  const color = rouletteColor(winNum);
+  let ok = false;
+  if (pick.value === "red") ok = color === "red";
+  else if (pick.value === "black") ok = color === "black";
+  else if (pick.value === "odd") ok = winNum !== 0 && winNum % 2 === 1;
+  else if (pick.value === "even") ok = winNum !== 0 && winNum % 2 === 0;
+  else if (pick.value === "low") ok = winNum >= 1 && winNum <= 18;
+  else if (pick.value === "high") ok = winNum >= 19 && winNum <= 36;
+  return ok ? 2 : 0;
+}
+
+function finishRoulette(winNum, pick, bet) {
+  const color = rouletteColor(winNum);
+  const mult = rouletteWinMult(winNum, pick);
+  const payout = mult ? bet * mult : 0;
+  if (rouletteResultEl) {
+    rouletteResultEl.textContent = String(winNum);
+    rouletteResultEl.className = `roulette-result ${color}`;
+    void rouletteResultEl.offsetWidth;
+    rouletteResultEl.classList.add("pop");
+    setTimeout(() => rouletteResultEl.classList.remove("pop"), 420);
+  }
+  const hitEl = rouletteNumEls.get(winNum);
+  if (hitEl) {
+    hitEl.classList.remove("hit");
+    void hitEl.offsetWidth;
+    hitEl.classList.add("hit");
+  }
+  if (payout > 0) {
+    changeCasinoBalance(payout, true);
+    casinoPopBalance();
+    if (rouletteMsgEl) {
+      rouletteMsgEl.innerHTML = `${color.toUpperCase()} ${winNum} wins! <strong>+${casinoFmt(payout)}</strong> fake chips`;
+    }
+    casinoWinSound(mult >= 36);
+    casinoBurst(mult >= 36 ? 44 : 20);
+    toast(`Roulette: won ${casinoFmt(payout)} fake chips!`);
+  } else {
+    if (rouletteMsgEl) {
+      const name = color.charAt(0).toUpperCase() + color.slice(1);
+      rouletteMsgEl.textContent = `${name} ${winNum}. No win this spin.`;
+    }
+    casinoLoseSound();
+  }
+  setCasinoBusy(false);
+}
+
+function rouletteSpin() {
+  if (casinoBusy) return;
+  if (!roulettePick) {
+    if (rouletteMsgEl) rouletteMsgEl.textContent = "Pick a bet first.";
+    return;
+  }
+  if (!casinoCanBet(rouletteMsgEl)) return;
+  const bet = casinoBet;
+  const pick = Object.assign({}, roulettePick);
+  setCasinoBusy(true);
+  changeCasinoBalance(-bet, false);
+  rouletteNumEls.forEach((el) => el.classList.remove("hit"));
+  if (rouletteMsgEl) rouletteMsgEl.textContent = "No more bets…";
+
+  const winNum = Math.floor(Math.random() * 37);
+  const winIdx = ROULETTE_ORDER.indexOf(winNum);
+  const pocket = (Math.PI * 2) / 37;
+  const aW = winIdx * pocket;
+  const jitter = (Math.random() - 0.5) * pocket * 0.34;
+  const targetBase = -Math.PI / 2 - aW + jitter;
+  const turns = 5 + Math.floor(Math.random() * 2);
+  let rotFinal = targetBase + Math.PI * 2 * turns;
+  while (rotFinal <= rouletteRot + Math.PI * 2 * 4) rotFinal += Math.PI * 2;
+  const rotStart = rouletteRot;
+  const ballStart = -Math.PI / 2 - 0.6;
+  const ballEnd = aW + rotFinal;
+  let diff = ((ballStart - ballEnd) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  const ballTotal = Math.PI * 2 * 12 + diff;
+  const dur = 4200;
+  const t0 = performance.now();
+  const half = (rouletteWheelEl && rouletteWheelEl.width) || 360;
+  const outerR = (half / 2) * 0.855;
+  const innerR = (half / 2) * 0.705;
+  casinoTone(240, 0.32, "triangle", 0.04, 0, 440);
+  let lastTick = 0;
+
+  const frame = (now) => {
+    const p = Math.min(1, (now - t0) / dur);
+    const eW = 1 - Math.pow(1 - p, 4);
+    const rot = rotStart + (rotFinal - rotStart) * eW;
+    const eB = 1 - Math.pow(1 - p, 3.2);
+    const bAng = ballStart - ballTotal * eB;
+    const drop = clamp((p - 0.55) / 0.45, 0, 1);
+    const eDrop = drop * drop * (3 - 2 * drop);
+    const bRad = outerR + (innerR - outerR) * eDrop;
+    rouletteRot = rot;
+    rouletteBallAngle = bAng;
+    rouletteBallRadius = bRad;
+    drawRouletteWheel(rot, bAng, bRad);
+    if (p < 1) {
+      if (now - lastTick > 85 + p * 230) {
+        lastTick = now;
+        casinoTone(1100 + Math.random() * 300, 0.02, "square", 0.014);
+      }
+      requestAnimationFrame(frame);
+    } else {
+      rouletteRot = rotFinal;
+      rouletteBallAngle = aW + rotFinal;
+      rouletteBallRadius = innerR;
+      drawRouletteWheel(rouletteRot, rouletteBallAngle, rouletteBallRadius);
+      finishRoulette(winNum, pick, bet);
+    }
+  };
+  requestAnimationFrame(frame);
+}
+
+/* ---------- coin flip ---------- */
+
+let flipSide = "heads";
+let flipRotX = 0;
+
+function casinoFlip() {
+  if (casinoBusy) return;
+  if (!casinoCanBet(flipResultEl)) return;
+  const bet = casinoBet;
+  setCasinoBusy(true);
+  changeCasinoBalance(-bet, false);
+  if (flipResultEl) {
+    flipResultEl.className = "flip-result";
+    flipResultEl.textContent = "Flipping…";
+  }
+  const result = Math.random() < 0.5 ? "heads" : "tails";
+  const old = flipRotX;
+  const desired = result === "heads" ? 0 : 180;
+  const cur = ((old % 360) + 360) % 360;
+  const add = ((desired - cur) % 360 + 360) % 360;
+  flipRotX = old + 360 * 6 + add;
+  if (flipCoinEl) {
+    flipCoinEl.style.transition = "none";
+    flipCoinEl.style.transform = `rotateX(${old}deg)`;
+    void flipCoinEl.offsetWidth;
+    flipCoinEl.style.transition = "";
+    flipCoinEl.style.transform = `rotateX(${flipRotX}deg)`;
+  }
+  casinoTone(880, 0.5, "triangle", 0.05, 0, 1320);
+  casinoTone(1760, 0.35, "sine", 0.02, 0.05);
+  casinoTone(380, 0.3, "sine", 0.03, 0, 900);
+  clearTimeout(flipTimer);
+  flipTimer = setTimeout(() => {
+    const win = result === flipSide;
+    const name = result === "heads" ? "Heads" : "Tails";
+    if (win) {
+      const payout = bet * 2;
+      changeCasinoBalance(payout, true);
+      casinoPopBalance();
+      if (flipResultEl) {
+        flipResultEl.className = "flip-result win";
+        flipResultEl.textContent = `${name}! You win ${casinoFmt(payout)} fake chips.`;
+      }
+      casinoWinSound(false);
+      casinoBurst(22);
+      toast(`Coin flip: won ${casinoFmt(payout)} fake chips!`);
+    } else {
+      if (flipResultEl) {
+        flipResultEl.className = "flip-result";
+        flipResultEl.textContent = `${name}. No win. Try again!`;
+      }
+      casinoLoseSound();
+    }
+    setCasinoBusy(false);
+  }, 1950);
+}
+
+/* ---------- blackjack ---------- */
+
+const BJ_SUITS = [
+  { s: "♠", red: false },
+  { s: "♥", red: true },
+  { s: "♦", red: true },
+  { s: "♣", red: false },
+];
+const BJ_RANKS = [
+  ["A", 11], ["2", 2], ["3", 3], ["4", 4], ["5", 5], ["6", 6], ["7", 7],
+  ["8", 8], ["9", 9], ["10", 10], ["J", 10], ["Q", 10], ["K", 10],
+];
+let bjDeck = [];
+let bjPlayer = [];
+let bjDealer = [];
+let bjHole = true;
+let bjActive = false;
+let bjBet = 0;
+
+function bjMakeDeck() {
+  const deck = [];
+  BJ_SUITS.forEach((su) => {
+    BJ_RANKS.forEach(([r, v]) => deck.push({ r, v, s: su.s, red: su.red }));
+  });
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const t = deck[i];
+    deck[i] = deck[j];
+    deck[j] = t;
+  }
+  return deck;
+}
+
+function bjDraw() {
+  if (!bjDeck.length) bjDeck = bjMakeDeck();
+  return bjDeck.pop();
+}
+
+function bjValue(cards) {
+  let total = 0;
+  let aces = 0;
+  cards.forEach((c) => {
+    total += c.v;
+    if (c.r === "A") aces += 1;
+  });
+  while (total > 21 && aces > 0) {
+    total -= 10;
+    aces -= 1;
+  }
+  return total;
+}
+
+function bjCardHtml(card, hidden) {
+  if (hidden) return `<div class="bj-card back" aria-label="Hidden card"></div>`;
+  return `<div class="bj-card${card.red ? " red" : ""}"><span class="bj-rank">${card.r}</span><span class="bj-suit">${card.s}</span></div>`;
+}
+
+function bjRender() {
+  if (bjDealerHandEl) {
+    bjDealerHandEl.innerHTML = bjDealer.map((c, i) => bjCardHtml(c, bjHole && i === 1)).join("");
+  }
+  if (bjPlayerHandEl) bjPlayerHandEl.innerHTML = bjPlayer.map((c) => bjCardHtml(c, false)).join("");
+  if (bjPlayerScoreEl) bjPlayerScoreEl.textContent = bjPlayer.length ? String(bjValue(bjPlayer)) : "–";
+  if (bjDealerScoreEl) {
+    if (!bjDealer.length) bjDealerScoreEl.textContent = "–";
+    else if (bjHole) bjDealerScoreEl.textContent = String(bjValue([bjDealer[0]]));
+    else bjDealerScoreEl.textContent = String(bjValue(bjDealer));
+  }
+  if (bjHitBtn) bjHitBtn.disabled = !bjActive;
+  if (bjStandBtn) bjStandBtn.disabled = !bjActive;
+}
+
+function bjFinish(outcome, payout, msg, big) {
+  if (payout > 0) changeCasinoBalance(payout, outcome === "win");
+  if (bjResultEl) {
+    bjResultEl.className = `bj-result ${outcome}`;
+    bjResultEl.textContent = outcome === "win" ? `${msg} +${casinoFmt(payout)} fake chips.` : msg;
+  }
+  if (outcome === "win") {
+    casinoPopBalance();
+    casinoWinSound(!!big);
+    casinoBurst(big ? 34 : 18);
+    toast(`Blackjack: won ${casinoFmt(payout)} fake chips!`);
+  } else if (outcome === "push") {
+    casinoTone(440, 0.14, "triangle", 0.04);
+  } else {
+    casinoLoseSound();
+  }
+  bjActive = false;
+  bjRender();
+  setCasinoBusy(false);
+}
+
+function bjDeal() {
+  if (casinoBusy) return;
+  if (!casinoCanBet(bjResultEl)) return;
+  const bet = casinoBet;
+  clearTimeout(bjTimer);
+  setCasinoBusy(true);
+  changeCasinoBalance(-bet, false);
+  bjBet = bet;
+  bjDeck = bjMakeDeck();
+  bjPlayer = [bjDraw(), bjDraw()];
+  bjDealer = [bjDraw(), bjDraw()];
+  bjHole = true;
+  bjActive = true;
+  if (bjResultEl) {
+    bjResultEl.className = "bj-result";
+    bjResultEl.textContent = "Your move. Hit or stand.";
+  }
+  casinoTone(480, 0.08, "triangle", 0.04);
+  casinoTone(620, 0.08, "triangle", 0.03, 0.08);
+  bjRender();
+  if (bjValue(bjPlayer) === 21) {
+    bjActive = false;
+    bjRender();
+    bjTimer = setTimeout(() => bjRevealAndSettle(true), 520);
+  }
+}
+
+function bjHit() {
+  if (!bjActive) return;
+  bjPlayer.push(bjDraw());
+  casinoTone(560, 0.05, "triangle", 0.03);
+  const total = bjValue(bjPlayer);
+  if (total > 21) {
+    bjActive = false;
+    bjRender();
+    bjTimer = setTimeout(() => {
+      bjHole = false;
+      bjRender();
+      bjFinish("lose", 0, `Bust with ${total}.`);
+    }, 420);
+  } else if (total === 21) {
+    bjActive = false;
+    bjRender();
+    bjTimer = setTimeout(() => bjRevealAndSettle(false), 360);
+  } else {
+    bjRender();
+  }
+}
+
+function bjStand() {
+  if (!bjActive) return;
+  bjActive = false;
+  bjRender();
+  bjTimer = setTimeout(() => bjRevealAndSettle(false), 300);
+}
+
+function bjRevealAndSettle(playerNatural) {
+  bjHole = false;
+  bjRender();
+  const pTotal = bjValue(bjPlayer);
+  const dTotal = bjValue(bjDealer);
+  const dealerNatural = bjDealer.length === 2 && dTotal === 21;
+  if (playerNatural || dealerNatural) {
+    bjTimer = setTimeout(() => {
+      if (playerNatural && dealerNatural) bjFinish("push", bjBet, "Push. Both have blackjack.");
+      else if (playerNatural) bjFinish("win", Math.floor(bjBet * 2.5), `Blackjack with ${pTotal}!`, true);
+      else bjFinish("lose", 0, "Dealer has blackjack.");
+    }, 520);
+    return;
+  }
+  const step = () => {
+    if (bjValue(bjDealer) < 17) {
+      bjDealer.push(bjDraw());
+      casinoTone(340, 0.05, "triangle", 0.03);
+      bjRender();
+      bjTimer = setTimeout(step, 460);
+      return;
+    }
+    bjTimer = setTimeout(() => {
+      const d = bjValue(bjDealer);
+      const p = bjValue(bjPlayer);
+      if (p > 21) bjFinish("lose", 0, `Bust with ${p}.`);
+      else if (d > 21) bjFinish("win", bjBet * 2, `Dealer busts with ${d}!`);
+      else if (p > d) bjFinish("win", bjBet * 2, `You win ${p} to ${d}!`);
+      else if (p === d) bjFinish("push", bjBet, `Push at ${p}. Your bet is returned.`);
+      else bjFinish("lose", 0, `Dealer wins ${d} to ${p}.`);
+    }, 420);
+  };
+  step();
+}
+
+/* ---------- lucky dice ---------- */
+
+const DICE_PICKS = {
+  low: { label: "Low 2–6", mult: 2 },
+  seven: { label: "Seven", mult: 5 },
+  high: { label: "High 8–12", mult: 2 },
+  doubles: { label: "Doubles", mult: 6 },
+};
+const DICE_PIPS = {
+  1: [5],
+  2: [1, 9],
+  3: [1, 5, 9],
+  4: [1, 3, 7, 9],
+  5: [1, 3, 5, 7, 9],
+  6: [1, 3, 4, 6, 7, 9],
+};
+let dicePick = "high";
+
+function diceRenderFace(el, n) {
+  if (!el) return;
+  const pips = DICE_PIPS[n] || [];
+  let html = "";
+  for (let i = 1; i <= 9; i++) html += `<span class="dice-pip${pips.includes(i) ? " on" : ""}"></span>`;
+  el.innerHTML = html;
+  el.dataset.face = String(n);
+  el.setAttribute("aria-label", `Dice showing ${n}`);
+}
+
+function paintDicePicks() {
+  if (!dicePicksEl) return;
+  dicePicksEl.querySelectorAll(".dice-pick").forEach((b) => {
+    b.classList.toggle("active", b.dataset.pick === dicePick);
+  });
+}
+
+function diceWinMult(d1, d2, pick) {
+  const total = d1 + d2;
+  if (pick === "low") return total <= 6 ? 2 : 0;
+  if (pick === "seven") return total === 7 ? 5 : 0;
+  if (pick === "high") return total >= 8 ? 2 : 0;
+  if (pick === "doubles") return d1 === d2 ? 6 : 0;
+  return 0;
+}
+
+function diceRoll() {
+  if (casinoBusy) return;
+  if (!casinoCanBet(diceResultEl)) return;
+  const bet = casinoBet;
+  const pick = dicePick;
+  clearInterval(diceTickTimer);
+  clearTimeout(diceDoneTimer);
+  setCasinoBusy(true);
+  changeCasinoBalance(-bet, false);
+  if (diceResultEl) {
+    diceResultEl.className = "dice-result";
+    diceResultEl.textContent = "Rolling…";
+  }
+  if (diceOneEl) diceOneEl.classList.add("rolling");
+  if (diceTwoEl) diceTwoEl.classList.add("rolling");
+  if (diceTotalEl) diceTotalEl.textContent = "–";
+  casinoTone(300, 0.24, "triangle", 0.04, 0, 560);
+  diceTickTimer = setInterval(() => {
+    diceRenderFace(diceOneEl, 1 + Math.floor(Math.random() * 6));
+    diceRenderFace(diceTwoEl, 1 + Math.floor(Math.random() * 6));
+    casinoTone(620 + Math.random() * 360, 0.02, "square", 0.014);
+  }, 75);
+  diceDoneTimer = setTimeout(() => {
+    clearInterval(diceTickTimer);
+    diceTickTimer = 0;
+    const d1 = 1 + Math.floor(Math.random() * 6);
+    const d2 = 1 + Math.floor(Math.random() * 6);
+    const total = d1 + d2;
+    diceRenderFace(diceOneEl, d1);
+    diceRenderFace(diceTwoEl, d2);
+    if (diceOneEl) diceOneEl.classList.remove("rolling");
+    if (diceTwoEl) diceTwoEl.classList.remove("rolling");
+    if (diceTotalEl) diceTotalEl.textContent = String(total);
+    const mult = diceWinMult(d1, d2, pick);
+    const payout = mult ? bet * mult : 0;
+    if (payout > 0) {
+      changeCasinoBalance(payout, true);
+      casinoPopBalance();
+      if (diceResultEl) {
+        diceResultEl.className = "dice-result win";
+        diceResultEl.textContent = `${DICE_PICKS[pick].label} hits with ${total}! +${casinoFmt(payout)} fake chips`;
+      }
+      casinoWinSound(mult >= 5);
+      casinoBurst(mult >= 5 ? 36 : 18);
+      toast(`Dice: won ${casinoFmt(payout)} fake chips!`);
+    } else {
+      if (diceResultEl) {
+        diceResultEl.className = "dice-result lose";
+        diceResultEl.textContent = `${total} on the dice. No win this roll.`;
+      }
+      casinoLoseSound();
+    }
+    setCasinoBusy(false);
+  }, 1150);
+}
+
+/* ---------- casino setup ---------- */
+
+loadCasinoState();
+casinoBet = casinoState.bet;
+paintCasinoBalance(casinoState.balance);
+updateCasinoSoundUI();
+renderCasinoBets();
+initSlotReels();
+buildRouletteTable();
+drawRouletteWheel(rouletteRot, rouletteBallAngle, rouletteBallRadius);
+bjRender();
+diceRenderFace(diceOneEl, 5);
+diceRenderFace(diceTwoEl, 4);
+paintDicePicks();
+
+if (cgTabSlots) cgTabSlots.addEventListener("click", () => setCasinoGame("slots"));
+if (cgTabRoulette) cgTabRoulette.addEventListener("click", () => setCasinoGame("roulette"));
+if (cgTabFlip) cgTabFlip.addEventListener("click", () => setCasinoGame("flip"));
+if (cgTabBlackjack) cgTabBlackjack.addEventListener("click", () => setCasinoGame("blackjack"));
+if (cgTabDice) cgTabDice.addEventListener("click", () => setCasinoGame("dice"));
+if (bjHitBtn) bjHitBtn.addEventListener("click", bjHit);
+if (bjStandBtn) bjStandBtn.addEventListener("click", bjStand);
+if (dicePicksEl) {
+  dicePicksEl.addEventListener("click", (e) => {
+    const b = e.target.closest(".dice-pick");
+    if (!b || casinoBusy) return;
+    const pick = b.dataset.pick;
+    if (!DICE_PICKS[pick]) return;
+    dicePick = pick;
+    paintDicePicks();
+    if (diceResultEl) {
+      diceResultEl.className = "dice-result";
+      const p = DICE_PICKS[pick];
+      diceResultEl.textContent = `Bet: ${p.label} pays ${p.mult - 1} to 1. Roll when ready!`;
+    }
+    casinoClick();
+  });
+}
+if (casinoPlayBtn) casinoPlayBtn.addEventListener("click", casinoPlay);
+if (casinoRefillBtn) casinoRefillBtn.addEventListener("click", casinoRefill);
+if (casinoSoundBtn) casinoSoundBtn.addEventListener("click", () => {
+  casinoState.sound = !casinoState.sound;
+  saveCasinoState();
+  updateCasinoSoundUI();
+  if (casinoState.sound) casinoTone(720, 0.08, "triangle", 0.04);
+});
+if (casinoBetsEl) {
+  casinoBetsEl.addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b || casinoBusy || b.disabled || b.dataset.locked === "1") return;
+    const v = Number(b.dataset.bet);
+    const tier = casinoTierFor(v);
+    if (!tier || !casinoTierUnlocked(tier)) return;
+    casinoBet = v;
+    casinoState.bet = v;
+    saveCasinoState();
+    paintCasinoBets();
+    casinoClick();
+  });
+}
+if (flipChoiceEl) {
+  flipChoiceEl.querySelectorAll(".chip").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (casinoBusy) return;
+      flipSide = b.dataset.side === "tails" ? "tails" : "heads";
+      flipChoiceEl.querySelectorAll(".chip").forEach((x) => x.classList.toggle("active", x === b));
+      casinoClick();
+    });
   });
 }
