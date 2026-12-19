@@ -1,6 +1,6 @@
 {
   "name": "nostacam",
-  "version": "1.9.6",
+  "version": "1.9.7",
   "private": true,
   "description": "Vintage camera app with native gallery save",
   "scripts": {

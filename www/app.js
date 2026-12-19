@@ -166,6 +166,10 @@ const BURST_END = 260; // ms: the main flash burst goes off here
 
 const $ = (id) => document.getElementById(id);
 
+// A clear poster image, so the Android WebView never paints its gray play-icon
+// placeholder inside a video tag while the camera stream or a saved video loads.
+const BLANK_POSTER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 /* ---------- elements ---------- */
 
 const video = $("video");
@@ -3193,6 +3197,7 @@ function renderItems() {
       el.muted = true;
       el.playsInline = true;
       el.preload = "metadata";
+      el.poster = BLANK_POSTER;
       tile.appendChild(el);
     } else {
       const el = document.createElement("img");
@@ -3540,6 +3545,7 @@ function showItem(index) {
     el.autoplay = true;
     el.loop = true;
     el.playsInline = true;
+    el.poster = BLANK_POSTER;
     detailMedia.appendChild(el);
   } else {
     const el = document.createElement("img");

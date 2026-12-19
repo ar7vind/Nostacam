@@ -1,5 +1,5 @@
 // Keeps the app on the phone so it opens without a network.
-const CACHE = "nostacam-v48";
+const CACHE = "nostacam-v49";
 const FILES = [
   "./",
   "index.html",
